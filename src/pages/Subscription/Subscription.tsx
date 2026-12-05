@@ -373,6 +373,7 @@ export default function Subscription() {
               <button
                 onClick={handlePayRenewal}
                 disabled={paying !== null || !canBill}
+                data-testid="sub-pagar"
                 className="min-h-[44px] px-6 py-3 bg-red-600 text-white rounded-xl font-bold hover:bg-red-700 disabled:opacity-60 flex items-center gap-2 transition-colors"
               >
                 {paying === 'renewal' ? (

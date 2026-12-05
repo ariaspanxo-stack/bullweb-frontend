@@ -32,7 +32,7 @@ if (refPedida) process.env.E2E_BACKEND_REF = process.env.E2E_BACKEND_REF ?? refP
 if (env === 'local' && arbol) console.log('AVISO --arbol: el frontend se compila desde el arbol de trabajo (archivos sin commit y .env locales incluidos). No sirve como prueba de un commit; lo normal es --ref.');
 if (env === 'local' && sinMontaje) console.log('AVISO --sin-montaje: se reutiliza un montaje que ya corrio otros flujos. El estado que dejaron (stock, turnos, pedidos) se arrastra; el 26-11 F2 y F9 fallaron asi y pasaron con montaje limpio.');
 // LOTE 342: lo normal en local es un montaje limpio por flujo. Con mas de un flujo (o sin --flujo) este mismo script se llama una vez por flujo.
-const FLUJOS_LOCAL = ['F1', 'F2', 'F5', 'F8', 'F9', 'F10', 'F11', 'F12', 'F13', 'F15', 'F16']; // LOTE 345: F15 y F16 elegir plan (precondicion SQL, solo local)
+const FLUJOS_LOCAL = ['F1', 'F2', 'F5', 'F8', 'F9', 'F10', 'F11', 'F12', 'F13', 'F15', 'F16', 'F17', 'F18']; // LOTE 345-B: F17 Suscripcion y F18 /renovar. LOTE 345: F15 y F16 elegir plan (precondicion SQL, solo local)
 const listaFlujos = (flujo ?? (env === 'local' ? FLUJOS_LOCAL.join('|') : 'F1|F5|F8|F9')).split('|').filter(Boolean);
 if (env === 'local' && !sinMontaje && !mantener && !bajar && listaFlujos.length > 1) {
   const resumenFlujos = [];
@@ -208,7 +208,8 @@ let antes = [];
 const conF12 = env === 'local' && listaFlujos.includes('F12');
 let f12Preparado = false;
 // LOTE 345: F15 (flag elegir_plan encendido) y F16 (apagado) necesitan el sandbox local en Full 34.000 vencido ayer (gracia).
-const f15Flag = env === 'local' ? (listaFlujos.includes('F15') ? 'true' : listaFlujos.includes('F16') ? 'false' : null) : null;
+// LOTE 345-B: F17 (Suscripcion) y F18 (/renovar) usan la misma precondicion con el flag encendido.
+const f15Flag = env === 'local' ? (['F15', 'F17', 'F18'].some((f) => listaFlujos.includes(f)) ? 'true' : listaFlujos.includes('F16') ? 'false' : null) : null;
 let f15Preparado = false;
 try {
   if (env === 'local') {

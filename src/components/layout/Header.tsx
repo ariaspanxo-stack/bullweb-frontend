@@ -10,8 +10,8 @@ import { useAuthStore } from '@/store/authStore';
 import { cn } from '@/lib/utils';
 import { isoToClDate, planLabel, ymdToCl } from '@/lib/planLabel'; // TAREA 332
 import toast from 'react-hot-toast';
-import api from '@/services/api';
 import { notificationsService, type RecentNotification } from '@/services/notificationsService';
+import { usePlanChoicePay } from '@/components/billing/PlanChoiceModal'; // LOTE 345
 
 // ============================================================================
 // TIPOS
@@ -187,16 +187,17 @@ export default function Header({ onMenuClick }: HeaderProps) {
 
   // CTA de suscripción — MISMO destino que el botón del overlay:
   // POST /payments/flow/create → redirect a flowUrl.
-  const handleSubPay = useCallback(async (noticeId: string) => {
-    try {
-      setPayingSubId(noticeId);
-      const response = await api.post<{ flowUrl: string }>('/payments/flow/create');
-      window.location.href = response.data.flowUrl;
-    } catch (err: any) {
-      toast.error(err?.message ?? 'Error al generar el link de pago. Intenta nuevamente.');
-      setPayingSubId(null);
-    }
+  // LOTE 345: con el flag del local apagado es el mismo POST de siempre; encendido abre Basico/Full.
+  const onSubPayError = useCallback((err: any) => {
+    toast.error(err?.message ?? 'Error al generar el link de pago. Intenta nuevamente.');
+    setPayingSubId(null);
   }, []);
+  const subPlanPay = usePlanChoicePay(onSubPayError);
+  const handleSubPay = useCallback(async (noticeId: string) => {
+    setPayingSubId(noticeId);
+    const r = await subPlanPay.startPay();
+    if (r === 'modal') { setPayingSubId(null); setShowNotif(false); }
+  }, [subPlanPay.startPay]);
 
   const unreadCount = notifications.filter(n => !n.read).length + subNotices.length;
 
@@ -499,6 +500,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
         </div>
       </div>
 
+      {subPlanPay.modal}
     </header>
   );
 }

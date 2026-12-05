@@ -1,10 +1,10 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { Loader2, LogOut } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import api from '@/services/api';
 import { useAuthStore } from '@/store/authStore';
 import { useBillingStatus } from '@/hooks/useBillingStatus';
 import { planLabel as toPlanLabel } from '@/lib/planLabel'; // TAREA 332
+import { usePlanChoicePay } from '@/components/billing/PlanChoiceModal'; // LOTE 345
 
 /**
  * PaymentRequiredOverlay
@@ -121,20 +121,25 @@ export default function PaymentRequiredOverlay() {
   }, [billingQ.refetch]);
 
   // ── Pagar suscripción (mismo flujo que Subscription.tsx, 60s — P0-3) ────────
-  const handlePay = useCallback(async () => {
-    try {
-      setError(null);
-      setRateLimitSecs(null);
-      setPaying(true);
-      const response = await api.post<{ flowUrl: string }>('/payments/flow/create');
-      window.location.href = response.data.flowUrl;
-    } catch (err: any) {
-      setError(humanError(err, 'Error al generar el link de pago. Intenta nuevamente.'));
-      setPaying(false);
-    }
+  // LOTE 345: con el flag del local apagado startPay hace el mismo POST de siempre; encendido abre Basico/Full.
+  const onPayError = useCallback((err: any) => {
+    setError(humanError(err, 'Error al generar el link de pago. Intenta nuevamente.'));
+    setPaying(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const planPay = usePlanChoicePay(onPayError);
+  const handlePay = useCallback(async () => {
+    setError(null);
+    setRateLimitSecs(null);
+    setPaying(true);
+    const r = await planPay.startPay();
+    if (r === 'modal') setPaying(false);
+  }, [planPay.startPay]);
 
   if (!open || isSuperAdmin) return null;
+
+  // LOTE 345: mientras se elige el plan, el modal (portal z-100) reemplaza a la tarjeta del bloqueo.
+  if (planPay.choosing) return <>{planPay.modal}</>;
 
   return (
     <>

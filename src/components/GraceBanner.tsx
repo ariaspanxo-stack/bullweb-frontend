@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { AlertTriangle, Loader2 } from 'lucide-react';
-import api from '@/services/api';
 import { useAuthStore } from '@/store/authStore';
+import { usePlanChoicePay } from '@/components/billing/PlanChoiceModal'; // LOTE 345
 import { useBillingStatus } from '@/hooks/useBillingStatus';
 import { isoToClDate, ymdToCl } from '@/lib/planLabel';
 
@@ -14,8 +14,10 @@ import { isoToClDate, ymdToCl } from '@/lib/planLabel';
 export default function GraceBanner() {
   const { isSuperAdmin, user } = useAuthStore();
   const billingQ = useBillingStatus();
-  const [paying, setPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const onPayError = useCallback((e: any) => setError(e?.message ?? 'No se pudo generar el enlace de pago. Intenta nuevamente.'), []);
+  // LOTE 345: flag apagado = mismo POST de siempre; encendido = modal Basico/Full.
+  const { startPay, starting: paying, modal } = usePlanChoicePay(onPayError);
   const d = billingQ.data;
   if (isSuperAdmin || !d?.inGrace || !d.dueAt || !d.payUntil) return null;
 
@@ -25,15 +27,8 @@ export default function GraceBanner() {
   const hasta = ymdToCl(d.payUntil);
 
   const pay = async () => {
-    try {
-      setError(null);
-      setPaying(true);
-      const r = await api.post<{ flowUrl: string }>('/payments/flow/create');
-      window.location.href = r.data.flowUrl;
-    } catch (e: any) {
-      setError(e?.message ?? 'No se pudo generar el enlace de pago. Intenta nuevamente.');
-      setPaying(false);
-    }
+    setError(null);
+    await startPay();
   };
 
   return (
@@ -58,6 +53,7 @@ export default function GraceBanner() {
           </button>
         )}
       </div>
+      {modal}
     </div>
   );
 }

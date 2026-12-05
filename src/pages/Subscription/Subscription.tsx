@@ -12,6 +12,7 @@ import { usePlan } from '@/hooks/usePlan';
 import { useBillingStatus } from '@/hooks/useBillingStatus';
 import { isoToClDate, planLabel, ymdToCl } from '@/lib/planLabel'; // TAREA 332
 import { createPortal } from 'react-dom'; // HOTFIX 306
+import { usePlanChoicePay } from '@/components/billing/PlanChoiceModal'; // LOTE 345-B
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
@@ -144,17 +145,18 @@ export default function Subscription() {
   // ── Renovación/reactivación: el flujo EXISTENTE del overlay (SIN targetPlan
   // → cobra la ficha del tenant). Reutilizado tal cual — cero duplicación.
   // #218 P0-3: viaja con timeout honesto de 60s (api.ts).
-  const handlePayRenewal = useCallback(async () => {
-    try {
-      setError(null);
-      setPaying('renewal');
-      const response = await api.post<{ flowUrl: string }>('/payments/flow/create');
-      window.location.href = response.data.flowUrl;
-    } catch (err: any) {
-      setError(err.message ?? 'Error al generar el link de pago. Intenta nuevamente.');
-      setPaying(null);
-    }
+  // LOTE 345-B: con el flag elegir_plan del local, el mismo boton abre el selector de plan (monto del backend);
+  // sin flag, usePlanChoicePay hace el POST sin cuerpo de siempre.
+  const onRenewalError = useCallback((err: any) => {
+    setError(err?.message ?? 'Error al generar el link de pago. Intenta nuevamente.');
   }, []);
+  const renewalPay = usePlanChoicePay(onRenewalError);
+  const handlePayRenewal = useCallback(async () => {
+    setError(null);
+    setPaying('renewal');
+    const r = await renewalPay.startPay();
+    if (r !== 'redirect') setPaying(null);
+  }, [renewalPay]);
 
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
 
@@ -474,6 +476,7 @@ export default function Subscription() {
         )}
 
         {/* HOTFIX 306 (B7-01): cancelar exige escribir CANCELAR (modal por portal, z-100) */}
+        {renewalPay.modal}
         {cancelConfirmOpen && createPortal(
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 text-slate-900">
             <div className="absolute inset-0 bg-black/50" onClick={() => { setCancelConfirmOpen(false); setCancelText(''); }} />

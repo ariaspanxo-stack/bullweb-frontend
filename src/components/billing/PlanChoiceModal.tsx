@@ -14,7 +14,7 @@ import api from '@/services/api';
 export type ChoosablePlan = 'BASICO' | 'TODO';
 
 interface PlanOption { plan: ChoosablePlan; label: string; priceCLP: number; current: boolean }
-interface PlanOptions {
+export interface PlanOptions {
   enabled: boolean;
   context: 'TRIAL' | 'RENEWAL';
   current: ChoosablePlan;
@@ -77,7 +77,11 @@ export function usePlanChoicePay(onError: (err: any) => void) {
   return { startPay, starting, choosing: opts !== null, modal };
 }
 
-function PlanChoiceModal({ options, onClose }: { options: PlanOptions; onClose: () => void }) {
+/**
+ * LOTE 345-B: exportado para la pagina publica /renovar (link del correo). onPay reemplaza el POST autenticado;
+ * sin onClose no se muestra el boton de cerrar.
+ */
+export function PlanChoiceModal({ options, onClose, onPay }: { options: PlanOptions; onClose?: () => void; onPay?: (plan: ChoosablePlan) => Promise<void> }) {
   const [selected, setSelected] = useState<ChoosablePlan | null>(options.preselect);
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -88,7 +92,7 @@ function PlanChoiceModal({ options, onClose }: { options: PlanOptions; onClose: 
     try {
       setError(null);
       setPaying(true);
-      await goToFlow({ plan: selected });
+      if (onPay) await onPay(selected); else await goToFlow({ plan: selected });
     } catch (e: any) {
       setError(e?.status === 429 ? 'Demasiados intentos: espera un momento y reintenta.' : (e?.message ?? 'Error al generar el link de pago. Intenta nuevamente.'));
       setPaying(false);
@@ -102,7 +106,7 @@ function PlanChoiceModal({ options, onClose }: { options: PlanOptions; onClose: 
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" data-testid="plan-choice-modal">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" aria-hidden="true" />
       <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-2xl p-6 sm:p-8">
-        <button
+        {onClose && <button
           type="button"
           onClick={onClose}
           disabled={paying}
@@ -110,7 +114,7 @@ function PlanChoiceModal({ options, onClose }: { options: PlanOptions; onClose: 
           className="absolute top-3 right-3 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100"
         >
           <X size={20} />
-        </button>
+        </button>}
         <h2 className="text-2xl font-bold text-gray-900 mb-1 pr-10">
           {trial ? 'Elige tu plan para seguir' : 'Renueva tu plan'}
         </h2>
@@ -146,7 +150,7 @@ function PlanChoiceModal({ options, onClose }: { options: PlanOptions; onClose: 
 
         {bajaABasico && (
           <p className="mt-4 text-sm text-gray-600" data-testid="plan-aviso-basico">
-            Al pasar a Básico se ocultan los módulos Full y se pausan las campañas y cupones activos. No se borra nada: si vuelves a Full puedes reactivarlos.
+            Al pasar a Básico se ocultan los módulos Full y se pausan las campañas por correo y las automatizaciones de fidelización. Tus cupones siguen activos. No se borra nada: si vuelves a Full puedes reactivarlos.
           </p>
         )}
         {error && <p className="mt-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">{error}</p>}

@@ -129,6 +129,7 @@ const PromotionsPage        = lazy(() => import('@/pages/Promotions/PromotionsPa
 const OnboardingWizard       = lazy(() => import('@/components/OnboardingWizard'));
 const Suspended              = lazy(() => import('@/pages/Suspended'));
 const Subscription           = lazy(() => import('@/pages/Subscription/Subscription'));
+const RenovarPage            = lazy(() => import('@/pages/RenovarPage')); // LOTE 345-B: link de renovacion del correo
 
 // ── Spinner para Suspense ───────────────────────────────────────────────────
 function LazyFallback() {
@@ -194,7 +195,7 @@ function AppContent() {
   // Rutas públicas que deben renderizar inmediatamente, sin esperar la verificación de auth.
   // IMPORTANTE: '/' se valida con igualdad exacta, porque startsWith('/') sería true para TODAS las rutas.
   const isPublicRoute =
-    ['/register', '/login', '/forgot-password', '/reset-password', '/pago-resultado', '/boleta/'].some((p) =>
+    ['/register', '/login', '/forgot-password', '/reset-password', '/pago-resultado', '/boleta/', '/renovar'].some((p) =>
       location.pathname.startsWith(p),
     ) || location.pathname === '/';
 
@@ -212,6 +213,7 @@ function AppContent() {
             <Route path="/registro" element={<Navigate to="/register" replace />} />
             <Route path="/register" element={<RegisterTenant />} />
             <Route path="/pago-resultado" element={<PagoResultado />} />
+            <Route path="/renovar" element={<RenovarPage />} /> {/* LOTE 345-B */}
             <Route path="/login" element={<Login />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password"  element={<ResetPasswordPage />} />

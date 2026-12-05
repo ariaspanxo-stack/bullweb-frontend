@@ -32,7 +32,7 @@ if (refPedida) process.env.E2E_BACKEND_REF = process.env.E2E_BACKEND_REF ?? refP
 if (env === 'local' && arbol) console.log('AVISO --arbol: el frontend se compila desde el arbol de trabajo (archivos sin commit y .env locales incluidos). No sirve como prueba de un commit; lo normal es --ref.');
 if (env === 'local' && sinMontaje) console.log('AVISO --sin-montaje: se reutiliza un montaje que ya corrio otros flujos. El estado que dejaron (stock, turnos, pedidos) se arrastra; el 26-11 F2 y F9 fallaron asi y pasaron con montaje limpio.');
 // LOTE 342: lo normal en local es un montaje limpio por flujo. Con mas de un flujo (o sin --flujo) este mismo script se llama una vez por flujo.
-const FLUJOS_LOCAL = ['F1', 'F2', 'F5', 'F8', 'F9', 'F10', 'F11', 'F12', 'F13'];
+const FLUJOS_LOCAL = ['F1', 'F2', 'F5', 'F8', 'F9', 'F10', 'F11', 'F12', 'F13', 'F15', 'F16']; // LOTE 345: F15 y F16 elegir plan (precondicion SQL, solo local)
 const listaFlujos = (flujo ?? (env === 'local' ? FLUJOS_LOCAL.join('|') : 'F1|F5|F8|F9')).split('|').filter(Boolean);
 if (env === 'local' && !sinMontaje && !mantener && !bajar && listaFlujos.length > 1) {
   const resumenFlujos = [];
@@ -73,8 +73,9 @@ function bash(args, opts = {}) {
   const r = spawnSync(GIT_BASH, args, { cwd: WS, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26, ...opts });
   return { rc: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
 }
-function psqlFile(file) {
-  const r = spawnSync(`${pgBin()}/psql.exe`, ['-h', '127.0.0.1', '-p', '5433', '-U', 'postgres', '-d', 'bullweb_test', '-X', '-A', '-t', '-q', '-v', 'ON_ERROR_STOP=1', '-f', file], { encoding: 'utf8' });
+function psqlFile(file, vars = []) {
+  // LOTE 345: vars = ['flag=true'] se pasan como -v (variables de psql del archivo)
+  const r = spawnSync(`${pgBin()}/psql.exe`, ['-h', '127.0.0.1', '-p', '5433', '-U', 'postgres', '-d', 'bullweb_test', '-X', '-A', '-t', '-q', '-v', 'ON_ERROR_STOP=1', ...vars.flatMap((v) => ['-v', v]), '-f', file], { encoding: 'utf8' });
   return { rc: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
 }
 function npx(args, extraEnv = {}) {
@@ -206,6 +207,9 @@ let antes = [];
 // LOTE 342: F12 necesita el sandbox local en plan TODO 19.900 con Fidelizacion apagada; se prepara aqui y se revierte en el finally.
 const conF12 = env === 'local' && listaFlujos.includes('F12');
 let f12Preparado = false;
+// LOTE 345: F15 (flag elegir_plan encendido) y F16 (apagado) necesitan el sandbox local en Full 34.000 vencido ayer (gracia).
+const f15Flag = env === 'local' ? (listaFlujos.includes('F15') ? 'true' : listaFlujos.includes('F16') ? 'false' : null) : null;
+let f15Preparado = false;
 try {
   if (env === 'local') {
     if (!sinMontaje) { prepararLocal(); await subirBackend(); }
@@ -216,6 +220,13 @@ try {
     console.log(`F12 precondicion rc=${p.rc}: ${p.out.trim()}`);
     if (p.rc !== 0) throw new Error('precondicion de F12 fallo');
     f12Preparado = true;
+  }
+  if (f15Flag) {
+    if (conF12) throw new Error('F12 y F15/F16 no corren en el mismo montaje');
+    const p = psqlFile(resolve(here, 'sql/f15_preparar.sql'), [`flag=${f15Flag}`]);
+    console.log(`F15/F16 precondicion rc=${p.rc}: ${p.out.trim()}`);
+    if (p.rc !== 0) throw new Error('precondicion de F15/F16 fallo');
+    f15Preparado = true;
   }
   antes = conteo();
   if (antes.length !== 13) throw new Error(`conteo inicial incompleto (${antes.length} de 13)`); // LOTE 310: + compras
@@ -244,6 +255,11 @@ try {
     const r = psqlFile(resolve(here, 'sql/f12_revertir.sql'));
     console.log(`F12 precondicion revertida rc=${r.rc}: ${r.out.trim()}`);
     if (r.rc !== 0 || !/plan_precio=STARTER\|29000 filas_modulo=0/.test(r.out)) { console.log('F12 REVERSION NO VERIFICADA'); rc = rc || 1; }
+  }
+  if (f15Preparado) {
+    const r = psqlFile(resolve(here, 'sql/f15_revertir.sql'));
+    console.log(`F15/F16 precondicion revertida rc=${r.rc}: ${r.out.trim()}`);
+    if (r.rc !== 0 || !r.out.includes('revertido plan_precio=STARTER|29000 flag=ninguno respaldo=borrado')) { console.log('F15/F16 REVERSION NO VERIFICADA'); rc = rc || 1; }
   }
   if (env === 'local') {
     const l = psqlFile(resolve(here, 'sql/limpieza.sql'));

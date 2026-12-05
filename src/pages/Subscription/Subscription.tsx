@@ -108,7 +108,8 @@ export default function Subscription() {
     if (!billingStatus) return;
     const plan   = billingStatus.subscription?.plan ?? billingStatus.plan;
     const status = billingStatus.status;
-    if (plan === 'TODO' && (status === 'ACTIVE' || (status === 'TRIAL' && billingStatus.trialActive))) { // HOTFIX 402
+    // LOTE 345-B: un Full en gracia (plan vencido) no es un upgrade recien pagado: sin esto se ocultaba "Pagar ahora".
+    if (plan === 'TODO' && billingStatus.inGrace !== true && (status === 'ACTIVE' || (status === 'TRIAL' && billingStatus.trialActive))) { // HOTFIX 402
       sessionStorage.removeItem(UPGRADE_FLAG);
       setUpgraded(true);
     }

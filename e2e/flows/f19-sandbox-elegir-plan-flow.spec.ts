@@ -48,7 +48,7 @@ test('F19 sandbox: selector en Suscripcion, elige Basico y llega a Flow sin paga
   await page.waitForURL((u) => u.host === 'www.flow.cl', { timeout: 30000 });
   expect(cap.status, 'flow/create respondio 200').toBe(200);
   expect(cap.body, 'el front manda solo el plan').toEqual({ plan: 'BASICO' });
-  expect(cap.flowUrl ?? '', 'url de pago de Flow').toContain('www.flow.cl');
+  expect(new URL(page.url()).host, 'pantalla de pago de Flow (el cuerpo de la respuesta ya no se lee tras navegar)').toBe('www.flow.cl');
   await page.waitForTimeout(4000);
   await shot(page, 'F19', '03_pantalla_de_pago_flow_sin_pagar');
   console.log(`F19 flow_host=${new URL(page.url()).host} flow_path=${new URL(page.url()).pathname} (token no se imprime)`);

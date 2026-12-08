@@ -209,7 +209,7 @@ const conF12 = env === 'local' && listaFlujos.includes('F12');
 let f12Preparado = false;
 // LOTE 345: F15 (flag elegir_plan encendido) y F16 (apagado) necesitan el sandbox local en Full 34.000 vencido ayer (gracia).
 // LOTE 345-B: F17 (Suscripcion) y F18 (/renovar) usan la misma precondicion con el flag encendido.
-const f15Flag = env === 'local' ? (['F15', 'F17', 'F18'].some((f) => listaFlujos.includes(f)) ? 'true' : listaFlujos.includes('F16') ? 'false' : null) : null;
+const f15Flag = env === 'local' ? (['F15', 'F17', 'F18', 'F21'].some((f) => listaFlujos.includes(f)) ? 'true' : listaFlujos.includes('F16') ? 'false' : null) : null;
 let f15Preparado = false;
 try {
   if (env === 'local') {

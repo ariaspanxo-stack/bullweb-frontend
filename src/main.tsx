@@ -4,6 +4,8 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 console.log(__APP_VERSION__);
+import { iniciarControlDeVersion } from './lib/versionCheck' // LOTE 346-B: recarga una vez si la version servida es otra
+iniciarControlDeVersion();
 import App from './App.tsx'
 import ErrorBoundary from './components/ErrorBoundary'
 import { applyBranding } from './utils/applyBranding'

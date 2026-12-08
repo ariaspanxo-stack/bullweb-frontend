@@ -150,3 +150,27 @@ self.addEventListener('activate', (event: ExtendableEvent) => {
     )
   );
 });
+
+// LOTE 346-B: pestañas con un bundle viejo. Al activarse una version nueva del service worker se toma control de todas
+// las pestañas y se les avisa. El codigo desde el 346-B responde (y se recarga solo en el siguiente cambio de pantalla, ver
+// src/lib/versionCheck.ts); una pestaña que no responde en 1,5 s trae un bundle anterior y se recarga UNA vez aqui
+// (cada version del service worker se activa una sola vez: no hay bucle).
+const preguntar = (c: any): Promise<boolean> => new Promise((ok) => {
+  const canal = new MessageChannel();
+  const fin = setTimeout(() => ok(false), 1500);
+  canal.port1.onmessage = () => { clearTimeout(fin); ok(true); };
+  try { c.postMessage({ type: 'BULLWEB_SW_ACTIVO' }, [canal.port2]); } catch { clearTimeout(fin); ok(false); }
+});
+(self as any).addEventListener('activate', (event: any) => {
+  event.waitUntil((async () => {
+    try {
+      await (self as any).clients.claim();
+      const pestanas: any[] = await (self as any).clients.matchAll({ type: 'window', includeUncontrolled: true });
+      await Promise.all(pestanas.map(async (c: any) => {
+        if (await preguntar(c)) return;
+        // sin await: la navegacion pasa por este service worker y debe esperar a que termine de activarse
+        c.navigate(c.url).catch(() => { /* pestaña cerrada o de otro origen */ });
+      }));
+    } catch { /* nunca bloquear la activacion */ }
+  })());
+});

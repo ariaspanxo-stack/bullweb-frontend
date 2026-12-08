@@ -19,13 +19,16 @@ function appVersion(): string {
 // https://vite.dev/config/  // cache-bust: 2026-07-26-delivery-gigante
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
+  const APP_VERSION = appVersion();
 
   return {
     define: {
-      __APP_VERSION__: JSON.stringify(appVersion()),
+      __APP_VERSION__: JSON.stringify(APP_VERSION),
     },
     plugins: [
       react(),
+      // LOTE 346-B: /version.json con el mismo hash que __APP_VERSION__ (src/lib/versionCheck.ts lo compara). No entra al precache del SW.
+      { name: 'bullweb-version-json', apply: 'build', generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version: APP_VERSION }) }); } },
       VitePWA({
         registerType: 'prompt',
         injectRegister: 'auto',

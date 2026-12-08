@@ -2,14 +2,27 @@ import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
+import { execSync } from 'child_process';
+
+// LOTE 346: __APP_VERSION__ = hash corto del commit (antes la fecha del build: dos builds del mismo commit daban bundles
+// distintos). Orden: variable APP_VERSION (builds desde git archive, sin .git) -> git rev-parse --short HEAD -> 'sin-git'.
+function appVersion(): string {
+  const v = (process.env.APP_VERSION || '').trim();
+  if (/^[0-9a-f]{7,40}$/i.test(v)) return v.slice(0, 7);
+  try {
+    return execSync('git rev-parse --short=7 HEAD', { cwd: __dirname, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  } catch {
+    return 'sin-git';
+  }
+}
 
 // https://vite.dev/config/  // cache-bust: 2026-07-26-delivery-gigante
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
-  
+
   return {
     define: {
-      __APP_VERSION__: JSON.stringify(`v${new Date().toISOString().slice(0,19).replace(/[:.]/g,'-')}`),
+      __APP_VERSION__: JSON.stringify(appVersion()),
     },
     plugins: [
       react(),

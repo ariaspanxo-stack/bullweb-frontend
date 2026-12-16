@@ -25,6 +25,21 @@ export async function pausaApi() {
   if (stamps.length > SUAVE_DESDE) await sleep(500);
 }
 
+// LOTE UX3 (F1): ritmo del test sin tocar el tope. Antes de un login, espera a que las /api de los ultimos 61 s (las mismas
+// que cuenta la guarda) sean CUPO_LOGIN o menos: asi la guarda nunca retiene el POST de login dentro de su timeout de 20 s.
+const CUPO_LOGIN = 80;
+const ESPERA_MAX_CUPO_MS = 90_000;
+export async function esperarCupoGuarda(paso = 'login') {
+  const t0 = Date.now();
+  for (purgar(); stamps.length > CUPO_LOGIN; purgar()) {
+    if (Date.now() - t0 > ESPERA_MAX_CUPO_MS) {
+      throw new Error(`esperarCupoGuarda (${paso}): ${stamps.length} /api en 61 s despues de 90 s de espera; no bajo a ${CUPO_LOGIN} (tope de la guarda ${TOPE_MIN})`);
+    }
+    await sleep(1000);
+  }
+  console.log(`[cupo guarda] ${paso}: espero ${Date.now() - t0} ms, ${stamps.length} /api en 61 s`);
+}
+
 export async function guardContext(ctx: BrowserContext, violations: string[]) {
   await ctx.route('**/*', async (route) => {
     const req = route.request();

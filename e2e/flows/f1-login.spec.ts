@@ -1,5 +1,5 @@
 // F1: login del panel, login del mesero y token viejo rechazado con "Sesion cerrada" VISIBLE en pantalla (orden del Comandante: falla hasta que el producto lo muestre). Corre en local y sandbox.
-import { test, expect, shot, goto, loginPanel, api, creds } from '../lib/base';
+import { test, expect, shot, goto, loginPanel, api, creds, esperarCupoGuarda } from '../lib/base';
 import type { Page } from '@playwright/test';
 import { assertFlow, SANDBOX_SLUG, assertToken } from '../lib/guard';
 
@@ -38,6 +38,7 @@ test('F1 login panel, login mesero y token viejo da Sesion cerrada', async ({ pa
     await goto(page, '/login');
     await page.getByPlaceholder('turestaurante@bullwebchile.com').fill(c.cajero.email);
     await page.getByPlaceholder('••••••••').fill('clave-mala-e2e');
+    await esperarCupoGuarda('clave mala'); // LOTE UX3 (F1): ritmo del test antes de cada login
     const resp = page.waitForResponse((r) => r.url().includes('/api/auth/login'));
     await page.getByRole('button', { name: 'Iniciar Sesión' }).click();
     expect((await resp).status()).toBe(401);
@@ -49,6 +50,7 @@ test('F1 login panel, login mesero y token viejo da Sesion cerrada', async ({ pa
 
   let tokenAdmin = '';
   await test.step('login panel administrador', async () => {
+    await esperarCupoGuarda('login panel admin'); // LOTE UX3 (F1)
     tokenAdmin = await loginPanel(page, c.admin, F);
     await page.waitForLoadState('networkidle').catch(() => {});
     await shot(page, F, '02_panel_admin');
@@ -61,6 +63,7 @@ test('F1 login panel, login mesero y token viejo da Sesion cerrada', async ({ pa
   let tokenCajero = '';
   await test.step('login panel cajero', async () => {
     await page.context().clearCookies();
+    await esperarCupoGuarda('login panel cajero'); // LOTE UX3 (F1)
     tokenCajero = await loginPanel(page, c.cajero);
     await page.waitForLoadState('networkidle').catch(() => {});
     await shot(page, F, '03_panel_cajero');
@@ -89,6 +92,7 @@ test('F1 login panel, login mesero y token viejo da Sesion cerrada', async ({ pa
 
   await test.step('panel con 402: administrador paga o sale; cerrar sesion vuelve al login', async () => {
     await page.evaluate(() => localStorage.clear());
+    await esperarCupoGuarda('login panel admin'); // LOTE UX3 (F1)
     const token = await loginPanel(page, c.admin);
     await bloqueoPanel(page);
     await goto(page, '/restaurant');
@@ -112,6 +116,7 @@ test('F1 login panel, login mesero y token viejo da Sesion cerrada', async ({ pa
   });
 
   await test.step('panel con 402: cajero no ve Pagar y puede salir', async () => {
+    await esperarCupoGuarda('login panel cajero'); // LOTE UX3 (F1)
     const token = await loginPanel(page, c.cajero);
     await bloqueoPanel(page);
     await goto(page, '/restaurant');
@@ -128,6 +133,7 @@ test('F1 login panel, login mesero y token viejo da Sesion cerrada', async ({ pa
 
   for (const [codigo, titulo] of [['TENANT_SUSPENDED', 'Cuenta suspendida'], ['TENANT_CANCELLED', 'Cuenta cancelada']]) {
     await test.step(`panel con 403 ${codigo}: cerrar sesion vuelve al login`, async () => {
+      await esperarCupoGuarda('login panel admin'); // LOTE UX3 (F1)
       const token = await loginPanel(page, c.admin);
       await page.route('**/api/billing/status', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: codigo === 'TENANT_SUSPENDED' ? 'SUSPENDED' : 'CANCELLED', trialActive: false, plan: 'TODO', priceCLP: 34000, daysLeft: 0 }) }));
       await page.route('**/api/tables**', (r) => r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: codigo, error: titulo, message: titulo }) }));
@@ -149,6 +155,7 @@ test('F1 login panel, login mesero y token viejo da Sesion cerrada', async ({ pa
     await page.getByRole('button', { name: c.mesero.name }).click();
     await expect(page.getByText('Ingresa tu PIN')).toBeVisible();
     await shot(page, F, '05_mesero_pin');
+    await esperarCupoGuarda('login mesero PIN'); // LOTE UX3 (F1)
     for (const d of c.mesero.pin) await page.getByRole('button', { name: d, exact: true }).click();
     await page.waitForURL((u) => u.pathname === '/mesero', { timeout: 20000 });
     await page.waitForLoadState('networkidle').catch(() => {});
@@ -175,6 +182,7 @@ test('F1 login panel, login mesero y token viejo da Sesion cerrada', async ({ pa
   await test.step('mesero con 402: cerrar sesion vuelve a su login', async () => {
     await page.getByRole('button', { name: c.mesero.name }).click();
     await expect(page.getByText('Ingresa tu PIN')).toBeVisible({ timeout: 90000 });
+    await esperarCupoGuarda('login mesero PIN'); // LOTE UX3 (F1)
     for (const d of c.mesero.pin) await page.getByRole('button', { name: d, exact: true }).click();
     await page.waitForURL((u) => u.pathname === '/mesero', { timeout: 90000 });
     const token = await page.evaluate(() => localStorage.getItem('waiterToken'));

@@ -5,7 +5,7 @@
 // customerName E2E-PW-UX3M-MESA desde su creacion. Las mesas se eligen por id (hay numeros repetidos entre secciones) y el spec solo
 // cobra o cierra pedidos con la marca E2E-PW-. Corre con: --grep UX3M (fuera de FLUJOS_LOCAL). Nunca imprime claves: las lee de frontend/.env.e2e con creds().
 import { test, expect, chromium, type Page } from '@playwright/test';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { guardContext, api, loginPanel, goto, pausaApi } from '../lib/base';
 import { creds, SANDBOX_SLUG } from '../lib/guard';
@@ -31,6 +31,66 @@ async function paso(nombre: string, fn: () => Promise<void>) {
   R.medidas[`ms_${nombre}`] = Date.now() - t;
   guardar();
 }
+// Precondicion: si falla, la prueba se corta aqui con un mensaje claro (sin fallas en cascada).
+async function obligatorio(nombre: string, fn: () => Promise<void>) {
+  try { await fn(); } catch (e: any) {
+    const msg = `ABORTA en "${nombre}": ${String(e?.message ?? e).replace(/\u001b\[[0-9;]*m/g, '').slice(0, 300)}`;
+    R.errores.push(msg); chk(`${nombre} (precondicion)`, false, msg); guardar();
+    throw new Error(msg);
+  }
+}
+const escRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const wGet = (m: Page, path: string) => m.evaluate(async (p) => {
+  const r = await fetch(`/api${p}`, { headers: { Authorization: `Bearer ${localStorage.getItem('waiterToken')}`, 'x-tenant-slug': localStorage.getItem('waiterTenant') ?? '' } });
+  return r.json();
+}, path);
+async function turnoAbierto(panel: Page, token: string) {
+  const r: any = await api(panel, 'GET', '/cash-registers/active', token);
+  const d = r?.data?.data ?? r?.data; return d?.isOpen === true;
+}
+// Turno de caja OBLIGATORIO para cobrar (HOTFIX 299: sin turno el backend responde 409 CASH_SESSION_REQUIRED).
+async function abrirTurno(panel: Page, token: string) {
+  if (await turnoAbierto(panel, token)) return 'ya abierto';
+  await goto(panel, '/restaurant');
+  await panel.getByRole('button', { name: 'Mostrador' }).click({ timeout: 15000 });
+  const abrir = panel.getByRole('button', { name: 'Abrir', exact: true });
+  await expect(abrir.or(panel.getByText('Turno abierto', { exact: true })).first()).toBeVisible();
+  if (await abrir.isVisible()) { await abrir.click(); await panel.getByPlaceholder('0', { exact: true }).fill('10000'); await panel.getByRole('button', { name: 'Abrir turno' }).click(); }
+  await expect.poll(() => turnoAbierto(panel, token), { timeout: 20000, message: 'el turno de caja no quedo abierto' }).toBe(true);
+  return 'abierto por el spec';
+}
+async function loginMesero(m: Page, c: any) {
+  await goto(m, `/mesero/login?tenant=${SANDBOX_SLUG}`);
+  await m.getByRole('button', { name: c.mesero.name }).click();
+  await expect(m.getByText('Ingresa tu PIN')).toBeVisible();
+  for (const d of c.mesero.pin) await m.getByRole('button', { name: d, exact: true }).click();
+  await m.waitForURL((u) => u.pathname === '/mesero', { timeout: 20000 });
+  await expect(m.getByText('Libres').first()).toBeVisible({ timeout: 20000 });
+}
+// Mesa libre por id: numero unico en el tenant, sin pedido activo.
+async function mesaLibrePorId(m: Page) {
+  const j = await wGet(m, '/waiter/tables');
+  const ts: any[] = j?.data?.tables ?? []; const ss: any[] = j?.data?.sections ?? [];
+  const porNum = new Map<string, number>(); for (const t of ts) porNum.set(String(t.number), (porNum.get(String(t.number)) ?? 0) + 1);
+  for (const t of ts) {
+    const num = String(t.number); const sec = String(ss.find((x) => x.id === t.sectionId)?.name ?? '');
+    if (t.status !== 'AVAILABLE' || t.currentOrderId || t.active === false || porNum.get(num) !== 1 || !sec) continue;
+    if ((await wGet(m, `/waiter/orders/table/${t.id}/active`))?.data) continue;
+    return { id: String(t.id), sec, num };
+  }
+  return null;
+}
+// Cobra solo el pedido activo de la mesa si lleva la marca E2E-PW-.
+const cobrarPropio = (m: Page, tableId: string) => m.evaluate(async (id) => {
+  const h = { Authorization: `Bearer ${localStorage.getItem('waiterToken')}`, 'x-tenant-slug': localStorage.getItem('waiterTenant') ?? '', 'Content-Type': 'application/json' };
+  const a = await (await fetch(`/api/waiter/orders/table/${id}/active`, { headers: h })).json();
+  const o = a?.data; if (!o?.id) return 'sin pedido';
+  if (!String(o.customerName ?? '').startsWith('E2E-PW-')) return `${o.orderNumber ?? o.id} ajeno: no se cobra`;
+  const pm = await (await fetch('/api/waiter/payment-methods', { headers: h })).json();
+  const r = await fetch(`/api/waiter/orders/${o.id}/charge`, { method: 'POST', headers: h, body: JSON.stringify({ paymentMethodId: pm?.data?.[0]?.id, discountPct: 0 }) });
+  return `${o.id} ${r.status}`;
+}, tableId);
+
 function vigilar(p: Page, clave: string) {
   R.consola[clave] = []; R.websockets[clave] = 0;
   p.on('console', (m) => { if (m.type() === 'error') R.consola[clave].push(`error: ${m.text().slice(0, 200)}`); });
@@ -71,7 +131,8 @@ test('UX3M mesero 390/360 + KDS 1080p + reconexion', async () => {
 
   const ctxPanel = await nuevo({ viewport: { width: 1366, height: 900 } });
   const panel = await ctxPanel.newPage(); vigilar(panel, 'panel');
-  const token = await loginPanel(panel, c.admin);
+  let token = '';
+  await obligatorio('Login panel (admin)', async () => { token = await loginPanel(panel, c.admin); });
   const ctxKds = await nuevo({ viewport: { width: 1920, height: 1080 } });
   const kds = await ctxKds.newPage(); vigilar(kds, 'kds');
   await loginPanel(kds, c.admin);
@@ -110,7 +171,7 @@ test('UX3M mesero 390/360 + KDS 1080p + reconexion', async () => {
     await expect(kds.getByTestId('kds-en-vivo')).toHaveText(/En vivo/, { timeout: 20000 });
   });
 
-  await paso('Login mesero PIN', async () => {
+  await obligatorio('Login mesero PIN', async () => {
     await goto(m, `/mesero/login?tenant=${SANDBOX_SLUG}`);
     await m.getByRole('button', { name: c.mesero.name }).click();
     await expect(m.getByText('Ingresa tu PIN')).toBeVisible();
@@ -128,7 +189,7 @@ test('UX3M mesero 390/360 + KDS 1080p + reconexion', async () => {
     return r.json();
   }, path);
   const mesasLibres: { id: string; sec: string; num: string }[] = [];
-  await paso('Leer mesas libres (por id)', async () => {
+  await obligatorio('Leer mesas libres (por id)', async () => {
     const j = await waiterGet('/waiter/tables');
     const ts: any[] = j?.data?.tables ?? []; const ss: any[] = j?.data?.sections ?? [];
     const secName = (id: string) => String(ss.find((x) => x.id === id)?.name ?? '');
@@ -341,16 +402,8 @@ test('UX3M mesero 390/360 + KDS 1080p + reconexion', async () => {
   });
 
   // ── #3 cobrar e imprimir boleta ──
-  await paso('Abrir turno (admin)', async () => {
-    await goto(panel, '/restaurant');
-    const most = panel.getByRole('button', { name: 'Mostrador' });
-    if (await most.isVisible({ timeout: 8000 }).catch(() => false)) await most.click();
-    else { R.notas.push('Abrir turno: sin boton Mostrador (turno ya abierto en una corrida anterior); el cobro dira si hay turno'); return; }
-    const abrir = panel.getByRole('button', { name: 'Abrir', exact: true });
-    await expect(abrir.or(panel.getByText('Turno abierto', { exact: true })).first()).toBeVisible();
-    if (await abrir.isVisible()) { await abrir.click(); await panel.getByPlaceholder('0', { exact: true }).fill('10000'); await panel.getByRole('button', { name: 'Abrir turno' }).click(); }
-    await expect(panel.getByText('Turno abierto', { exact: true })).toBeVisible();
-  });
+  await obligatorio('Mesa con pedido E2E-PW- creada', async () => { const o = await asegurarPropio(tA); R.ids.pedido_mesa = o.id; });
+  await obligatorio('Abrir turno de caja (admin)', async () => { R.notas.push(`turno de caja: ${await abrirTurno(panel, token)}`); });
 
   await paso('Cobrar e imprimir boleta', async () => {
     await asegurarPropio(tA);
@@ -369,6 +422,8 @@ test('UX3M mesero 390/360 + KDS 1080p + reconexion', async () => {
     await cobrar.click();
     R.latencias.cobro_click_ms = Date.now() - t0;
     R.latencias.cobro_status = (await pr).status();
+    await shot(m, 'm07a_cobro_respuesta');
+    if (R.latencias.cobro_status !== 200) throw new Error(`ABORTA: el cobro respondio ${R.latencias.cobro_status}`);
     const comp = m.getByTestId('mesero-cobrado');
     const visto = await comp.waitFor({ state: 'visible', timeout: 70000 }).then(() => true, () => false);
     R.latencias.cobro_a_comprobante_ms = Date.now() - t0; R.latencias.respuesta_cobro_a_comprobante_ms = chargeAt ? Date.now() - chargeAt : null;
@@ -525,4 +580,52 @@ test('UX3M mesero 390/360 + KDS 1080p + reconexion', async () => {
   guardar();
   await browser.close();
   expect(R.resumen.falla, JSON.stringify(R.checks.filter((x: any) => !x.ok)).slice(0, 1500)).toBe(0);
+});
+
+// Chequeo A (cierre del lote): solo "pedido hecho sin conexion se ve en la mesa en 5 s o menos tras reconectar".
+// Correr con --grep "pedido sin conexion". Cada corrida agrega una fila a chequeo_a.json. Corte de UX3M_CORTE_S segundos (62 por defecto).
+test('UX3M pedido sin conexion se ve en la mesa en 5 s o menos', async () => {
+  const c = creds();
+  const browser = await chromium.launch();
+  const viol: string[] = [];
+  const A: any = { inicio: new Date().toISOString(), corte_s: Number(process.env.UX3M_CORTE_S ?? 62) };
+  const nuevo = async (opts: any) => { const ctx = await browser.newContext({ baseURL: 'http://127.0.0.1:5175', locale: 'es-CL', timezoneId: 'America/Santiago', serviceWorkers: 'block', ...opts }); await guardContext(ctx, viol); return ctx; };
+  const aborta = (que: string) => (e: any) => { throw new Error(`ABORTA: ${que}: ${String(e?.message ?? e).replace(/\u001b\[[0-9;]*m/g, '').slice(0, 200)}`); };
+  try {
+    const panel = await (await nuevo({ viewport: { width: 1366, height: 900 } })).newPage();
+    const token = await loginPanel(panel, c.admin).catch(aborta('login del panel'));
+    A.turno = await abrirTurno(panel, token).catch(aborta('no se pudo abrir el turno de caja'));
+    const ctxM = await nuevo({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+    const m = await ctxM.newPage();
+    await loginMesero(m, c).catch(aborta('login del mesero'));
+    const mesa = await mesaLibrePorId(m);
+    if (!mesa) throw new Error('ABORTA: no hay mesa libre de numero unico y sin pedido');
+    A.mesa = mesa;
+    await m.locator('main div.overflow-x-auto button').filter({ hasText: new RegExp(`^${escRe(mesa.sec)}$`) }).first().click();
+    const card = m.locator('button').filter({ has: m.locator('span.text-3xl', { hasText: new RegExp(`^${escRe(mesa.num)}$`) }) }).first();
+    await expect(card).toContainText('Libre').catch(aborta(`la mesa ${mesa.num} no aparece Libre`));
+    await ctxM.setOffline(true);
+    await m.waitForTimeout(3000);
+    const menu: any = await api(panel, 'GET', `/public/menu?slug=${SANDBOX_SLUG}`, token);
+    const prods = (menu.data?.categories ?? []).flatMap((x: any) => x.products ?? []).filter((p: any) => p.available !== false && p.price > 0 && !(p.modifierGroups ?? []).some((g: any) => (g.minSelections ?? g.minSelect ?? 0) > 0 || g.required) && !(p.trackStock && Number(p.stock) <= 2));
+    const ro: any = await api(panel, 'POST', '/pos/orders', token, { type: 'DINE_IN', tableId: mesa.id, customerName: `${MARK}-OFF`, items: [{ productId: prods[0]?.id, quantity: 1 }] });
+    A.pedido_status = ro.status;
+    if (![200, 201].includes(ro.status)) throw new Error(`ABORTA: no se pudo crear el pedido E2E-PW- en la mesa ${mesa.num} (status ${ro.status})`);
+    await m.waitForTimeout(A.corte_s * 1000 - 3000);
+    await ctxM.setOffline(false);
+    const t0 = Date.now();
+    A.ms = await expect.poll(async () => (await card.innerText().catch(() => '')).replace(/\s+/g, ' '), { timeout: 15000, intervals: [250] }).not.toMatch(/Libre/).then(() => Date.now() - t0, () => -1);
+    A.tarjeta = (await card.innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 80);
+    await shot(m, `a_pedido_sin_conexion_${Date.now().toString(36)}`);
+    A.cobro = await cobrarPropio(m, mesa.id);
+  } finally {
+    A.fin = new Date().toISOString(); A.guarda = viol;
+    const fa = join(OUT, 'chequeo_a.json');
+    let filas: any[] = []; try { filas = JSON.parse(readFileSync(fa, 'utf8')); } catch { /* primera corrida */ }
+    filas.push(A); writeFileSync(fa, JSON.stringify(filas, null, 2));
+    await browser.close();
+  }
+  expect(viol, 'guarda sin violaciones').toEqual([]);
+  expect(A.ms, `pedido sin conexion visible tras reconectar: ${A.ms} ms`).toBeGreaterThanOrEqual(0);
+  expect(A.ms).toBeLessThanOrEqual(5000);
 });

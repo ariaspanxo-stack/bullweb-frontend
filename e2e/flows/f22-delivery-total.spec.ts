@@ -168,3 +168,75 @@ test('F22 total de delivery con envio: carta, pedido, Mercado Pago, panel, recib
     await movil.close();
   }
 });
+
+// Retiro y mesa no cambian: Total a pagar y boton = productos, sin desglose. Ademas deja escaneos de mesa y un llamado al mesero
+// (carta_analytics scan, qr_scans, admin_notifications table_request) que limpieza.sql debe borrar por el T0 del montaje.
+test('F22 retiro y mesa sin cambio; escaneo y llamado de mesa para la limpieza por T0', async ({ page, browser, violations }) => {
+  test.skip(currentEnv() !== 'local', 'solo local');
+  test.setTimeout(240_000);
+  const movil = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'es-CL', timezoneId: 'America/Santiago', serviceWorkers: 'block' });
+  await guardContext(movil, violations);
+  const filas: Fila[] = [];
+  try {
+    const menu = (await (await page.request.get(`/api/public/menu?slug=${SANDBOX_SLUG}`)).json()).data;
+    const prod = menu.categories.flatMap((x: any) => x.products ?? []).find((p: any) => p.available && !(p.modifierGroups ?? []).some((g: any) => g.required || g.minSelect > 0));
+    let mesa = ''; let tableId = '';
+    for (const n of ['1', '2', '3', '4', '5', '10']) {
+      const r = await page.request.get(`/api/public/table?slug=${SANDBOX_SLUG}&mesa=${n}`);
+      if (r.ok()) { const j = await r.json(); tableId = j.data?.table?.id ?? j.data?.choices?.[0]?.id ?? ''; mesa = tableId ? `mesaId=${tableId}` : `mesa=${n}`; break; }
+    }
+    expect(mesa, 'mesa del sandbox').toBeTruthy();
+    const antes = sql(`SELECT (SELECT count(*) FROM carta_analytics WHERE "tenantId"='${SANDBOX_TENANT_ID}' AND event='scan') || '|' || (SELECT count(*) FROM qr_scans) || '|' || (SELECT count(*) FROM admin_notifications WHERE type='table_request' AND metadata->>'tenantId'='${SANDBOX_TENANT_ID}')`)[0];
+    for (const modo of ['retiro', 'mesa'] as const) {
+      const cli = await movil.newPage();
+      await goto(cli, modo === 'mesa' ? `/carta/${SANDBOX_SLUG}?${mesa}` : `/carta/${SANDBOX_SLUG}`);
+      await cli.getByPlaceholder('Buscar en el menú...').fill(prod.name);
+      await cli.getByRole('button', { name: new RegExp(`^Agregar ${esc(prod.name)}$`, 'i') }).first().click();
+      const agregar = cli.getByRole('button', { name: /^Agregar \$/ });
+      if (await agregar.isVisible().catch(() => false)) await agregar.click();
+      await cli.getByRole('button', { name: 'Ver pedido' }).click();
+      await cli.getByRole('button', { name: /Elegir forma de entrega/ }).click();
+      await cli.getByRole('button', { name: modo === 'mesa' ? /Servir en mi mesa/ : /Retiro en mostrador/ }).click();
+      await cli.getByPlaceholder('¿Cómo te llamamos?').fill(`${MARK}F22${modo}-${Date.now().toString(36)}`);
+      const fono = cli.getByPlaceholder('+56 9 1234 5678');
+      if (await fono.isVisible().catch(() => false)) await fono.fill(`+56 9 0022 ${String(Date.now()).slice(-4)}`);
+      await cli.getByRole('button', { name: /Ir a pagar/ }).click();
+      const transf = cli.getByRole('button', { name: /Transferencia/ }).last();
+      if (await transf.isVisible().catch(() => false)) await transf.click();
+      else {
+        await cli.getByRole('button', { name: /efectivo/i }).first().click();
+        const conCuanto = cli.getByPlaceholder('20000');
+        if (await conCuanto.isVisible().catch(() => false)) await conCuanto.fill('20000');
+      }
+      await cli.waitForTimeout(400);
+      await shot(cli, F, `${modo}_pago`);
+      const fila = {
+        escenario: modo, precio_producto: Number(prod.price),
+        total_a_pagar: pesos(await cli.getByText('Total a pagar').locator('..').first().innerText()),
+        boton: pesos(await cli.getByRole('button', { name: /Confirmar pedido/ }).innerText()),
+        desgloses: await cli.locator('[data-testid="carta-pago-desglose"]').count(),
+      };
+      filas.push(fila);
+      test.info().annotations.push({ type: 'observacion', description: JSON.stringify(fila) });
+      expect(fila.desgloses, `${modo}: sin desglose`).toBe(0);
+      expect(fila.boton, `${modo}: boton = productos`).toBe(fila.precio_producto);
+      expect(fila.total_a_pagar, `${modo}: Total a pagar = productos`).toBe(fila.precio_producto);
+      const resp = cli.waitForResponse((r) => r.url().includes('/api/public/orders') && r.request().method() === 'POST');
+      await cli.getByRole('button', { name: /Confirmar pedido/ }).click();
+      expect((await resp).status(), `${modo}: pedido enviado`).toBeLessThan(300);
+      await cli.close();
+    }
+    const llamado = await page.request.post('/api/public/table-request', { data: { slug: SANDBOX_SLUG, type: 'call_waiter', ...(tableId ? { tableId } : { tableNumber: mesa.split('=')[1] }) } });
+    expect(llamado.status(), 'llamado al mesero').toBeLessThan(300);
+    const despues = sql(`SELECT (SELECT count(*) FROM carta_analytics WHERE "tenantId"='${SANDBOX_TENANT_ID}' AND event='scan') || '|' || (SELECT count(*) FROM qr_scans) || '|' || (SELECT count(*) FROM admin_notifications WHERE type='table_request' AND metadata->>'tenantId'='${SANDBOX_TENANT_ID}')`)[0];
+    const [a1, a2, a3] = antes.split('|').map(Number); const [d1, d2, d3] = despues.split('|').map(Number);
+    test.info().annotations.push({ type: 'observacion', description: `residuos creados para la limpieza: escaneos +${d1 - a1} qr_scans +${d2 - a2} llamados +${d3 - a3}` });
+    expect(d1 - a1, 'escaneo de mesa registrado').toBeGreaterThan(0);
+    expect(d3 - a3, 'llamado registrado').toBe(1);
+  } finally {
+    const out = resolve(process.cwd(), '..', '_auditoria', 'evidencia', 'hotfix_ux1_2');
+    mkdirSync(out, { recursive: true });
+    writeFileSync(resolve(out, 'f22_retiro_mesa.json'), JSON.stringify(filas, null, 2));
+    await movil.close();
+  }
+});

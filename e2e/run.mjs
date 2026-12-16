@@ -18,7 +18,7 @@ const OFF = Number(process.env.E2E_OFFSET || 0);
 if (![0, 60].includes(OFF)) { console.error('E2E_OFFSET fuera de la lista blanca (0 o 60, igual que lib/guard.ts)'); process.exit(2); }
 // Con desplazamiento, los procesos se lanzan con otra linea de comando: el detener() de las copias viejas de montaje.sh
 // (montaje compartido) mata por patron todo dist/server.js, _*_simulado y vite.e2e.config, aunque escuche en otro puerto.
-const sim = (nombre, propio) => { if (!OFF) return resolve(WS, '_deploy', nombre); const d = resolve(RUN, propio.replace('.js', `_off${OFF}.js`)); writeFileSync(d, readFileSync(resolve(WS, '_deploy', nombre))); return d; };
+const sim = (nombre, propio) => { if (!OFF) return resolve(WS, '_deploy', nombre); const d = resolve(RUN, propio.replace('.js', `_off${OFF}.cjs`)); writeFileSync(d, readFileSync(resolve(WS, '_deploy', nombre))); return d; };
 const P = { pg: 5433 + OFF, be: 4299 + OFF, pv: 5175 + OFF, g: 4397 + OFF, m: 4398 + OFF, mp: 4399 + OFF };
 mkdirSync(RUN, { recursive: true });
 // HOTFIX-UX1-2: registro de PID por ventana (esta copia del frontend). montaje.sh anota dueno, postgres y T0; aqui se anotan los PID lanzados.

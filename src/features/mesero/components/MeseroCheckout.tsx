@@ -4,7 +4,8 @@
 //                   close_table, print_receipt
 // ═══════════════════════════════════════════════════════════════
 
-import { useState, useEffect }   from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { esErrorDeRed, MSG_RED_PERDIDA, nuevoIntento, type CobroIntento } from '../../../utils/cobroIntento'; // LOTE UX2-COBRO
 import { X, Receipt, Loader2, AlertTriangle } from 'lucide-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import toast                     from 'react-hot-toast';
@@ -104,19 +105,53 @@ export function MeseroCheckout({
   });
 
   // ── Cobrar ────────────────────────────────────────────────
+  // LOTE UX2-COBRO: clave del intento de cobro, estable hasta que el cobro sale bien
+  const intentoRef  = useRef<CobroIntento | null>(null);
+  const enCursoRef  = useRef(false);
+  const [revision, setRevision] = useState<
+    null | { estado: 'revisando' } | { estado: 'sin_red' } | { estado: 'cobrada' } | { estado: 'pendiente'; monto: number }
+  >(null);
+  const revisionBloquea = revision?.estado === 'revisando' || revision?.estado === 'sin_red' || revision?.estado === 'cobrada';
+
+  /** Tras un corte: relee la orden activa de la mesa para saber si el cobro quedó registrado */
+  const revisarCobro = async () => {
+    setRevision({ estado: 'revisando' });
+    if (!tableId) { setRevision({ estado: 'sin_red' }); return; }
+    try {
+      const res = await fetch(`${API_BASE}/waiter/orders/table/${tableId}/active`, {
+        headers: { Authorization: `Bearer ${getWaiterToken()}` },
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error ?? 'Error');
+      const activa = json?.data ?? null;
+      if (!activa || activa.id !== orderId || activa.status === 'PAID') {
+        setRevision({ estado: 'cobrada' });
+        return;
+      }
+      const pagado = (activa.payments ?? [])
+        .filter((p: any) => !p.isTip && p.status !== 'REFUNDED')
+        .reduce((s: number, p: any) => s + Number(p.amount || 0), 0);
+      setRevision({ estado: 'pendiente', monto: Math.max(0, Math.round(Number(activa.total ?? 0) - pagado)) });
+    } catch {
+      setRevision({ estado: 'sin_red' });
+    }
+  };
+
   const chargeMutation = useMutation({
     mutationFn: async () => {
+      if (!intentoRef.current) intentoRef.current = nuevoIntento();
       const res = await fetch(`${API_BASE}/waiter/orders/${orderId}/charge`, {
         method:  'POST',
         headers: {
           'Content-Type':  'application/json',
           Authorization:   `Bearer ${getWaiterToken()}`,
         },
-        body: JSON.stringify(
-          canSelectPay
-            ? { paymentMethodId, discountPct }        // HOTFIX 293
-            : { paymentMethod: 'cash', discountPct }, // HOTFIX 293: el backend lo mapea a "Efectivo"
-        ),
+        body: JSON.stringify({
+          ...(canSelectPay
+            ? { paymentMethodId, discountPct }         // HOTFIX 293
+            : { paymentMethod: 'cash', discountPct }), // HOTFIX 293: el backend lo mapea a "Efectivo"
+          idempotencyKey: intentoRef.current.key,      // LOTE UX2-COBRO
+        }),
       });
       const json = await res.json();
       if (res.status === 402) notifyWaiterPaymentRequired(json); // Hotfix #277
@@ -130,17 +165,32 @@ export function MeseroCheckout({
       return json.data;
     },
     onSuccess: (data) => {
+      intentoRef.current = null; // LOTE UX2-COBRO
+      setRevision(null);
       setNoShift(false);
       toast.success(`¡Cobrado ${formatCLP(data.total)}! 💰`);
       onSuccess();
     },
     onError: (err: any) => {
       if (err?.code === 'CASH_SESSION_REQUIRED') setNoShift(true);
+      // LOTE UX2-COBRO: corte de red -> no se sabe si quedó cobrado: se bloquea Cobrar y se relee la mesa
+      if (esErrorDeRed(err)) {
+        revisarCobro();
+        return;
+      }
       toast.error(err.message);
     },
+    onSettled: () => { enCursoRef.current = false; },
   });
 
-  // ── Cerrar mesa sin cobrar ────────────────────────────────
+  /** Doble toque: el segundo se corta antes de que React pinte "Procesando" */
+  const cobrar = () => {
+    if (enCursoRef.current || revisionBloquea) return;
+    enCursoRef.current = true;
+    chargeMutation.mutate();
+  };
+
+  //── Cerrar mesa sin cobrar ────────────────────────────────
   const closeMutation = useMutation({
     mutationFn: async () => {
       if (!tableId) return;
@@ -349,9 +399,40 @@ export function MeseroCheckout({
                   <span>{WAITER_NO_SHIFT_MSG}</span>
                 </div>
               )}
+              {/* LOTE UX2-COBRO: corte de red durante el cobro */}
+              {revision?.estado === 'revisando' && (
+                <div role="status" data-testid="cobro-revision" className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-3 text-sm font-semibold text-amber-200">
+                  <Loader2 className="w-4 h-4 flex-shrink-0 mt-0.5 animate-spin" />
+                  <span>{MSG_RED_PERDIDA}</span>
+                </div>
+              )}
+              {revision?.estado === 'sin_red' && (
+                <div role="status" data-testid="cobro-revision" className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-3 text-sm font-semibold text-amber-200 space-y-2">
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                    <span>Sin conexión. Aún no se sabe si el cobro quedó registrado. No cobres de nuevo hasta revisar.</span>
+                  </div>
+                  <button onClick={revisarCobro} className="w-full min-h-[44px] rounded-xl border border-gray-600 bg-gray-800 text-gray-100 text-sm font-bold">
+                    Revisar de nuevo
+                  </button>
+                </div>
+              )}
+              {revision?.estado === 'cobrada' && (
+                <div role="status" data-testid="cobro-revision" className="rounded-xl border border-gray-600 bg-gray-800 px-3 py-3 text-sm font-semibold text-gray-100 space-y-2">
+                  <span>El cobro sí quedó registrado. La mesa ya está pagada.</span>
+                  <button onClick={() => { setRevision(null); intentoRef.current = null; onSuccess(); }} className="w-full min-h-[44px] rounded-xl bg-[#F97316] text-white text-sm font-bold">
+                    Listo
+                  </button>
+                </div>
+              )}
+              {revision?.estado === 'pendiente' && (
+                <div role="status" data-testid="cobro-revision" className="rounded-xl border border-gray-600 bg-gray-800 px-3 py-3 text-sm text-gray-100">
+                  El cobro no alcanzó a registrarse. Pendiente real: <span className="font-bold" data-testid="cobro-pendiente-real">{formatCLP(revision.monto)}</span>
+                </div>
+              )}
               <button
-                onClick={() => chargeMutation.mutate()}
-                disabled={isProcessing || !paymentReady /* HOTFIX 293 */}
+                onClick={cobrar}
+                disabled={isProcessing || !paymentReady /* HOTFIX 293 */ || revisionBloquea}
                 className="w-full bg-[#F97316] hover:bg-[#EA580C] text-white
                            py-5 rounded-2xl font-bold text-xl
                            active:scale-[0.98] transition-all

@@ -67,6 +67,8 @@ if [ "$MODE" = "up" ]; then
     GK=$(node -e "console.log(require('crypto').randomBytes(16).toString('hex'))")
     printf 'GOOGLE_MAPS_SERVER_KEY=sim-%s\nGOOGLE_MAPS_API_BASE=http://127.0.0.1:4397\nGOOGLE_ROUTES_API_BASE=http://127.0.0.1:4397\n' "$GK" >> .env.test # LOTE 321: la Routes API del 320 tambien va al simulado
   fi
+  # LOTE UX2-COBRO: solo si la rama trae el cobro idempotente (columna aditiva payments."idempotencyKey")
+  if grep -q idempotencyKey src/modules/pos/pos.validation.ts; then q -f "$D/_ux2c_migracion.sql" > /dev/null; echo "rc_migracion_ux2c=$?"; fi
   : > "$LOG"
   # El backend lo arranca run.mjs: lanzado desde este bash moria sin traza a mitad de la corrida.
   exit 0
@@ -75,6 +77,7 @@ if [ "$MODE" = "down" ]; then
   detener; sleep 3; detener; sleep 2
   echo "listeners_4299=$(listeners 4299 | wc -l) listeners_5175=$(listeners 5175 | wc -l)"
   if [ -f "$RUN/.e2e_horas" ]; then H=$(cat "$RUN/.e2e_horas"); if [ "$H" = "NULL" ]; then q -c "UPDATE tenants SET \"cartaBusinessHours\" = NULL WHERE id = '6c9d34d2-29d0-4094-93a8-9abd1f5c9568'"; else q -c "UPDATE tenants SET \"cartaBusinessHours\" = '$H'::jsonb WHERE id = '6c9d34d2-29d0-4094-93a8-9abd1f5c9568'"; fi; rm -f "$RUN/.e2e_horas"; echo "horas devueltas"; fi
+  if [ "$(q -c "SELECT count(*) FROM information_schema.columns WHERE table_name = 'payments' AND column_name = 'idempotencyKey'")" != "0" ]; then q -f "$D/_ux2c_rollback.sql" > /dev/null; echo "rc_rollback_ux2c=$?"; fi # LOTE UX2-COBRO
   if [ "$(q -c "SELECT count(*) FROM information_schema.tables WHERE table_name = 'image_library'")" != "0" ]; then q -f "$D/_338_rollback.sql" > /dev/null; echo "rc_rollback_338=$?"; fi # LOTE 338
   if [ "$(q -c "SELECT count(*) FROM information_schema.columns WHERE table_name = 'tenants' AND column_name = 'online_payments_enabled'")" != "0" ]; then q -f "$D/_324_rollback.sql" > /dev/null; echo "rc_rollback_324=$?"; fi # LOTE 324
   if [ "$(q -c "SELECT count(*) FROM information_schema.columns WHERE table_name = 'order_items' AND column_name = 'kds_archived_at'")" != "0" ]; then q -f "$D/_335_rollback.sql" > /dev/null; echo "rc_rollback_335=$?"; fi # TAREA 335

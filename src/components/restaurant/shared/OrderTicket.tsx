@@ -20,8 +20,9 @@
 //   · precio SIN espacio tras el signo peso en TODAS las líneas
 // ═══════════════════════════════════════════════════════════════
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { X, Plus, Minus, CreditCard, ShoppingBag, Truck } from 'lucide-react';
+import { ConfirmDialog } from '../../ui/ConfirmDialog'; // LOTE UX2-COBRO (H05)
 import type { CartItem } from '../../../types/restaurant.types';
 import type { PromoLineResult } from '../../../utils/promoPricing'; // HOTFIX 299
 
@@ -99,6 +100,15 @@ export const OrderTicket = ({
   promoLines,
   promoDiscount = 0,
 }: OrderTicketProps) => {
+  // LOTE UX2-COBRO (H05): con productos en el carrito, "Guardar sin productos" crea un pedido de $0 y
+  // descarta el carrito; nunca sin avisar
+  const [confirmSaveEmpty, setConfirmSaveEmpty] = useState(false);
+  const handleSaveEmpty = () => {
+    if (!onGuardarSinProductos) return;
+    if (items.length > 0) { setConfirmSaveEmpty(true); return; }
+    onGuardarSinProductos();
+  };
+  const nItems = items.reduce((s, i) => s + (Number(i.quantity) || 0), 0);
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-gray-50">
       {/* Chip de cliente editable en 1 tap */}
@@ -245,13 +255,23 @@ export const OrderTicket = ({
             {/* "Guardar sin productos" discreto: botón de texto pequeño al pie */}
             {onGuardarSinProductos && (
               <button
-                onClick={onGuardarSinProductos}
+                onClick={handleSaveEmpty}
                 disabled={saving || !canSaveEmpty}
                 className="min-h-[44px] w-full mt-2 text-xs text-gray-400 hover:text-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed py-1"
               >
                 Guardar sin productos
               </button>
             )}
+            <ConfirmDialog
+              isOpen={confirmSaveEmpty}
+              variant="default" /* sin relleno amarillo: naranja es el unico primario */
+              title="¿Guardar sin productos?"
+              message={`El carrito tiene ${nItems} ${nItems === 1 ? 'producto' : 'productos'}. Si guardas sin productos se crea un pedido de $0 y el carrito se descarta.`}
+              confirmLabel="Guardar sin productos"
+              cancelLabel="Volver al carrito"
+              onCancel={() => setConfirmSaveEmpty(false)}
+              onConfirm={() => { setConfirmSaveEmpty(false); onGuardarSinProductos?.(); }}
+            />
           </div>
         </>
       )}

@@ -282,7 +282,11 @@ try {
     console.log(`F15/F16 precondicion revertida rc=${r.rc}: ${r.out.trim()}`);
     if (r.rc !== 0 || !r.out.includes('revertido plan_precio=STARTER|29000 flag=ninguno respaldo=borrado')) { console.log('F15/F16 REVERSION NO VERIFICADA'); rc = rc || 1; }
   }
-  if (env === 'local') {
+  if (env === 'local' && duenoMontaje() !== FE) {
+    // HOTFIX-UX1-2: el montaje no llego a ser de esta ventana (p. ej. up aborto por puertos o postgres ajenos): no se limpia, no se cuenta y no se baja nada.
+    console.log(`cierre sin tocar la BD ni procesos: el montaje no es de esta ventana (dueno=${duenoMontaje() ?? 'ninguno'})`);
+    rc = rc || 1;
+  } else if (env === 'local') {
     const l = limpiar();
     console.log(`limpieza local rc=${l.rc}: ${l.out.trim()}`);
     if (!sinMontaje && !mantener) {

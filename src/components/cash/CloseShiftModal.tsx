@@ -1,7 +1,7 @@
 // src/components/cash/CloseShiftModal.tsx
 // Modal de cierre con arqueo completo
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -16,7 +16,6 @@ import {
   type CuadreItem,
   type CuadreTips,
 } from '../../services/cashRegistersService';
-import { ConfirmModal } from '../ui/ConfirmModal';
 import toast from 'react-hot-toast';
 import { format, formatDistanceStrict } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -64,7 +63,6 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
   const [loading,          setLoading]          = useState(false);
   const [error,            setError]            = useState<string | null>(null);
   const [closeResult,      setCloseResult]      = useState<CloseSummary | null>(null);
-  const [shiftConfirmOpen, setShiftConfirmOpen] = useState(false);
   const [printing,         setPrinting]         = useState(false);
   // HOTFIX 299: un segundo clic nunca vuelve a cerrar (en vuelo o ya cerrado)
   const closingRef = useRef(false);
@@ -82,6 +80,12 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
   const expectedCash  = cuadre?.expectedCash ?? 0;
   const diff = !isNaN(closingAmount) ? closingAmount - expectedCash : null;
   const needsJustification = diff !== null && Math.abs(diff) > 10_000;
+  // LOTE UX2-POS (H06): al aparecer la diferencia, la justificacion se trae a la vista (a 768 px quedaba bajo el pliegue)
+  const justifRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (needsJustification) justifRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  }, [needsJustification]);
+  const faltaJustificar = needsJustification && justification.trim().length < 5;
 
   // Hotfix #256: propinas aparte de las ventas (mismo estilo que el desglose)
   const renderTips = (tips?: CuadreTips) => {
@@ -131,11 +135,7 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
       return;
     }
 
-    if (needsJustification) {
-      setShiftConfirmOpen(true);
-      return;
-    }
-
+    // LOTE UX2-POS (H06): la justificacion escrita ya es la confirmacion; sin segundo dialogo
     await doCloseShift();
   };
 
@@ -188,7 +188,6 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
   };
 
   const doCloseShift = async () => {
-    setShiftConfirmOpen(false);
     if (closingRef.current || closedRef.current) return; // HOTFIX 299: sin doble cierre
     closingRef.current = true;
     setLoading(true);
@@ -254,15 +253,6 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
   // HOTFIX 299: modal por portal z-[100]; el ConfirmModal (z-[60]) va dentro para quedar encima
   return createPortal(
     <div className="fixed inset-0 z-[100] bg-gray-950/80 backdrop-blur-sm flex items-center justify-center p-4 text-slate-900">
-    <ConfirmModal
-      isOpen={shiftConfirmOpen}
-      title="Diferencia en arqueo"
-      message={`Hay una diferencia de ${diff !== null ? formatCLP(Math.abs(diff)) : ''} (${diff !== null && diff > 0 ? 'sobrante' : 'faltante'}).\n\n¿Confirmas el cierre de todas formas?`}
-      confirmLabel="Cerrar turno"
-      variant="warning"
-      onConfirm={doCloseShift}
-      onCancel={() => setShiftConfirmOpen(false)}
-    />
       <div className="bg-white rounded-3xl w-full max-w-lg shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
 
         {/* ─── Pantalla post-cierre (HOTFIX 299: resumen del cierre) ─── */}
@@ -535,8 +525,13 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
                   </div>
                 )}
 
-                {/* Efectivo esperado */}
-                <div className="bg-orange-50 border border-orange-100 rounded-2xl px-4 py-3">
+                {/* Efectivo esperado: LOTE UX2-POS (H07) arqueo a ciegas, se muestra recien con el conteo escrito */}
+                {!closingCash ? (
+                  <div data-testid="arqueo-esperado-oculto" className="bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-sm text-slate-600">
+                    Efectivo esperado en caja: se muestra al ingresar tu conteo.
+                  </div>
+                ) : (
+                <div data-testid="arqueo-esperado" className="bg-orange-50 border border-orange-100 rounded-2xl px-4 py-3">
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-semibold text-orange-700">
                       Efectivo esperado en caja
@@ -554,6 +549,7 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
                     {' '}- retiros {formatCLP(Number(cuadre.totalCashOut ?? 0))}
                   </p>
                 </div>
+                )}
               </div>
             ) : (
               <p className="text-sm text-gray-400 text-center py-4">
@@ -586,7 +582,7 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
                 />
               </div>
               <p className="text-xs text-gray-400 mt-1.5">
-                Cuenta el efectivo físico sin ver el monto esperado — más preciso
+                Cuenta el efectivo físico y escríbelo: el monto esperado aparece después
               </p>
             </div>
 
@@ -631,7 +627,7 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
 
             {/* Justificación obligatoria — Blindaje Nivel 1 */}
             {needsJustification && (
-              <div>
+              <div ref={justifRef} data-testid="arqueo-justificacion">
                 <label className="block text-sm font-semibold text-red-600 mb-2 flex items-center gap-1.5">
                   <AlertTriangle className="w-4 h-4" />
                   Justificación de la diferencia (Obligatorio)
@@ -682,6 +678,12 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
 
         {/* Footer */}
         <div className="flex-wrap flex-shrink-0 px-6 py-4 border-t border-gray-100 bg-gray-50 rounded-b-3xl flex items-center gap-3">
+          {faltaJustificar && ( /* LOTE UX2-POS (H06): el motivo del boton apagado, junto al boton */
+            <p data-testid="arqueo-falta-justificar" className="w-full text-sm font-semibold text-red-600 flex items-center gap-1.5">
+              <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+              Para cerrar, justifica la diferencia de {formatCLP(Math.abs(diff ?? 0))} (mínimo 5 caracteres).
+            </p>
+          )}
           <button
             type="button"
             onClick={onCancel}
@@ -692,7 +694,7 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
           <button
             type="submit"
             form="close-shift-form"
-            disabled={loading || closedRef.current || !closingCash || (needsJustification && justification.trim().length < 5)}
+            disabled={loading || closedRef.current || !closingCash || faltaJustificar}
             className="flex-1 min-h-[44px] py-3 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-2xl transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {loading ? (

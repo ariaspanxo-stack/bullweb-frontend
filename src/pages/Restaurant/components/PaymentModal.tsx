@@ -13,6 +13,7 @@ import { EmitBoletaButton } from '../../../components/pos/EmitBoletaButton';
 import { applyOrderDiscount, discountInputAllowed, discountLimitHint, useAdminPin } from '../../../components/pos/discountControl';
 import { CashSessionRequiredNotice, isCashSessionRequired, CASH_SESSION_REQUIRED_MSG } from '../../../components/cash/CashSessionRequiredNotice'; // HOTFIX 299
 import { restaurantService } from '../../../services/restaurantService';
+import { modifierNames } from '../../../components/restaurant/shared/ModifierGroupsModal'; // LOTE UX2-POS (H04)
 import { esErrorDeRed, MSG_RED_PERDIDA, nuevoIntento, type CobroIntento } from '../../../utils/cobroIntento'; // LOTE UX2-COBRO
 
 interface TipSettings {
@@ -384,6 +385,12 @@ export const PaymentModal = ({
     setTipRows(r => [...r, { id: uid(), method: defaultMethod(), amount: String(Math.round(base * pct)) }]);
   };
   const addPayRow = () => setPayRows(r => [...r, { id: uid(), method: defaultMethod(), amount: '' }]);
+  // LOTE UX2-POS (cobrar en menos toques): un toque deja un solo medio con el monto exacto de la venta
+  // y pasa la propina (si hay) a ese mismo medio, para que el efectivo esperado no suba con una propina pagada con tarjeta.
+  const todoCon = (method: string) => {
+    setPayRows(r => [{ id: r[0]?.id ?? uid(), method, amount: String(Math.round(saleTotal)) }]);
+    setTipRows(r => r.map(x => ({ ...x, method })));
+  };
 
   const updateTip = (id: number, field: 'method' | 'amount', val: string) =>
     setTipRows(r => r.map(x => x.id === id ? { ...x, [field]: val } : x));
@@ -554,8 +561,11 @@ export const PaymentModal = ({
                       <span className="w-6 h-6 rounded-md text-xs font-bold flex items-center justify-center flex-shrink-0 bg-slate-100 text-slate-700">
                         {item.quantity}
                       </span>
-                      <span className={`flex-1 text-sm font-medium leading-snug truncate ${cancelled ? 'text-slate-400 line-through' : 'text-slate-800'}`}>
-                        {item.productName}
+                      <span className={`flex-1 min-w-0 text-sm font-medium leading-snug ${cancelled ? 'text-slate-400 line-through' : 'text-slate-800'}`}>
+                        <span className="block truncate">{item.productName}</span>
+                        {modifierNames((item as any).modifiers) && ( /* LOTE UX2-POS (H04) */
+                          <span data-testid="cobro-item-mods" className="block text-xs font-normal text-slate-500 truncate">+ {modifierNames((item as any).modifiers)}</span>
+                        )}
                       </span>
                       <span className={`font-bold text-sm whitespace-nowrap ${cancelled ? 'text-slate-400 line-through' : 'text-slate-900'}`}>
                         ${fmt(item.total ?? item.subtotal ?? 0)}
@@ -775,6 +785,18 @@ export const PaymentModal = ({
                       />
                     ))}
                   </div>
+
+                  {/* LOTE UX2-POS: Todo con <medio> = un toque en vez de elegir medio + Exacto */}
+                  {activeMethods.length > 0 && saleTotal > 0 && (
+                    <div data-testid="cobro-todo-con" className="mt-2 flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-semibold text-slate-500">Todo con:</span>
+                      {activeMethods.slice(0, 4).map(m => (
+                        <button key={m.code} type="button" onClick={() => todoCon(m.code)} className={BTN_OUTLINE}>
+                          {m.name}
+                        </button>
+                      ))}
+                    </div>
+                  )}
 
                   {/* Balance: Faltan (ámbar) / Vuelto (neutro) */}
                   {missing ? (

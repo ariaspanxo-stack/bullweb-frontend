@@ -249,10 +249,10 @@ export default function Header({ onMenuClick }: HeaderProps) {
       <div className="flex items-center justify-between px-4 lg:px-6 h-16">
         {/* Left: Menu button + Breadcrumbs */}
         <div className="flex items-center gap-4">
-          {/* Botón menú (mobile) */}
+          {/* Botón menú: LOTE UX2-POS (H03) visible tambien desde 1024 px para ocultar o mostrar la barra lateral */}
           <button
             onClick={onMenuClick}
-            className="lg:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center p-2 text-gray-400 hover:text-white hover:bg-white/5 rounded-lg transition-colors"
+            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center p-2 text-gray-400 hover:text-white hover:bg-white/5 rounded-lg transition-colors"
             aria-label="Abrir menú"
           >
             <Menu className="h-6 w-6" />

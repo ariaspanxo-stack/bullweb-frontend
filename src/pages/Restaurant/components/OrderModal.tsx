@@ -15,7 +15,7 @@ import {
   Clock, Star, Users, MessageSquare, UserPlus, Loader2, Tag, Pencil,
   Printer, ChefHat, ClipboardList, CheckCircle, LayoutGrid, ArrowLeft,
 } from 'lucide-react';
-import { ModifierGroupsModal, hasModifierGroups } from '../../../components/restaurant/shared/ModifierGroupsModal'; // HOTFIX 291
+import { ModifierGroupsModal, hasModifierGroups, modifierNames } from '../../../components/restaurant/shared/ModifierGroupsModal'; // HOTFIX 291 + LOTE UX2-POS (H04)
 import type {
   Table,
   Product,
@@ -444,6 +444,15 @@ export const OrderModal = ({
       toast.success('Descuento eliminado');
     }
   };
+
+  // LOTE UX2-POS (H09, cobrar en menos toques): con pedido en la mesa y nada nuevo en el carrito, el CTA naranja es Cobrar
+  // (antes era "Enviar a cocina · 0 ítems" apagado y Cobrar quedaba de contorno en la fila secundaria).
+  const cobrarPrimario = !!existingOrderId && cart.length === 0 && canCobrar;
+  const handleCobrarMesa = () => onCheckout(
+    selectedCustomerId,
+    undefined,
+    discountApplied ? { type: discountType === '%' ? 'PERCENTAGE' : 'FIXED', value: discountValue } : undefined,
+  );
 
   // ══════════════════════════════════════════════════════════════
   return createPortal(
@@ -902,6 +911,9 @@ export const OrderModal = ({
                           <p className={`text-[14px] font-medium truncate ${item.isCancelled ? 'text-slate-400 line-through' : 'text-gray-600'}`}>
                             {item.productName}
                           </p>
+                          {modifierNames((item as any).modifiers) && ( /* LOTE UX2-POS (H04) */
+                            <p data-testid="cocina-item-mods" className={`text-xs truncate ${item.isCancelled ? 'text-slate-300 line-through' : 'text-slate-500'}`}>+ {modifierNames((item as any).modifiers)}</p>
+                          )}
                           {item.isCancelled && item.cancelReason && (
                             <p className="text-xs text-red-500 truncate flex items-center gap-1">
                               ✕ {item.cancelReason}
@@ -980,16 +992,16 @@ export const OrderModal = ({
                   </div>
                 }
                 /* (CD) MISMA lógica del botón Enviar a Cocina de hoy */
-                onConfirm={async () => {
+                onConfirm={cobrarPrimario ? handleCobrarMesa : async () => {
                   let customerId: string | undefined = selectedCustomerId;
                   // LOTE 322 (CLI-03): la ficha solo viene del selector (sin find-or-create por nombre)
                   onSendToKitchen(customerId, clientName.trim() || undefined, clientPhone.trim() || undefined, orderNote.trim() || undefined);
                 }}
                 saving={isSubmitting}
-                savingLabel="Enviando..."
+                savingLabel={cobrarPrimario ? 'Abriendo cobro...' : 'Enviando...'}
                 /* (CD) MISMA condición que hoy deshabilita el envío (1-d-ii) */
-                confirmDisabled={cart.length === 0 || !canSendToKitchen}
-                confirmLabel={`Enviar a cocina · ${cart.length} ${cart.length === 1 ? 'ítem' : 'ítems'}`}
+                confirmDisabled={cobrarPrimario ? isSubmitting : (cart.length === 0 || !canSendToKitchen)}
+                confirmLabel={cobrarPrimario ? `Cobrar ${fmt(total)}` : `Enviar a cocina · ${cart.length} ${cart.length === 1 ? 'ítem' : 'ítems'}`}
                 alwaysShowFooter
                 /* (CC/CD) fila de 3 secundarios de contorno — mismos onClick/args */
                 footerExtra={
@@ -1041,7 +1053,7 @@ export const OrderModal = ({
                     )}
 
                     {/* Fila de 3 botones secundarios (contorno) */}
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className={`grid ${cobrarPrimario ? 'grid-cols-2' : 'grid-cols-3'} gap-2`}>
                       <button
                         onClick={handlePrintPreBill}
                         disabled={!existingOrderId || (existingItems.length === 0 && cart.length === 0)}
@@ -1064,6 +1076,7 @@ export const OrderModal = ({
                           ? `-${fmt(discountAmount)}${discountType === '%' ? ` ${discountValue}%` : ''}`
                           : 'Descuento'}
                       </button>
+                      {!cobrarPrimario && ( /* LOTE UX2-POS: con Cobrar como CTA no se repite aqui */
                       <button
                         onClick={async () => {
                           let customerId: string | undefined = selectedCustomerId;
@@ -1082,6 +1095,7 @@ export const OrderModal = ({
                         {isSubmitting ? <Loader2 size={14} className="animate-spin" /> : <CreditCard size={14} />}
                         {existingOrderId ? `Cobrar ${fmt(total)}` : 'Cobrar mesa'}
                       </button>
+                      )}
                     </div>
                     {/* HOTFIX 302: Reimprimir comanda o recibo del pedido de la mesa (printers.view) */}
                     {canReprint && existingOrderId && (

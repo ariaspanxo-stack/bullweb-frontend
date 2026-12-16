@@ -458,7 +458,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
           'w-[220px] bg-gray-950 border-r border-white/5',
           'transform transition-transform duration-300 ease-in-out',
           'flex flex-col',
-          isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+          isOpen ? 'translate-x-0' : '-translate-x-full lg:hidden' // LOTE UX2-POS (H03): oculto tambien desde 1024 px
         )}
       >
         {/* Header */}

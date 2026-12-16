@@ -170,10 +170,11 @@ test('F22 mesero: corte de red en el cobro, revisa la mesa y no cobra dos veces'
   const simple = menu.data.categories.flatMap((x: any) => x.products ?? [])
     .find((p: any) => p.available && !(p.modifierGroups ?? []).length && Number(p.price) >= 1000);
   // Mesa libre en la BD (no solo en la vista derivada de /tables): al cobrar queda AVAILABLE y sin pedido, igual que antes
-  const fila = psql(`SELECT id || '|' || number FROM tables WHERE "tenantId"::text = '${SANDBOX_TENANT_ID}' AND status = 'AVAILABLE' AND "deletedAt" IS NULL AND "currentOrderId" IS NULL
+  const fila = psql(`SELECT id || '|' || number || '|' || COALESCE((SELECT s.name FROM sections s WHERE s.id = tables."sectionId"), '') FROM tables WHERE "tenantId"::text = '${SANDBOX_TENANT_ID}' AND status = 'AVAILABLE' AND active AND "deletedAt" IS NULL AND "currentOrderId" IS NULL
     AND NOT EXISTS (SELECT 1 FROM orders o WHERE o."tableId" = tables.id AND o.status::text IN ('PENDING', 'PREPARING', 'READY', 'DELIVERED')) ORDER BY number LIMIT 1`);
   expect(fila, 'mesa libre en la BD').toBeTruthy();
-  const mesa = { id: fila.split('|')[0], number: fila.split('|')[1] };
+  const [mesaId, mesaNum, mesaSec] = fila.split('|');
+  const mesa = { id: mesaId, number: mesaNum, section: mesaSec };
   let order: any;
   const r = await api(page, 'POST', '/pos/orders', token, { type: 'DINE_IN', tableId: mesa.id, customerName: `${MARK}F22-mesero`, items: [{ productId: simple.id, quantity: 1 }] });
   if (r.status < 300) order = r.data;
@@ -186,8 +187,13 @@ test('F22 mesero: corte de red en el cobro, revisa la mesa y no cobra dos veces'
     await expect(page.getByText('Ingresa tu PIN')).toBeVisible({ timeout: 90000 });
     for (const d of c.mesero.pin) await page.getByRole('button', { name: d, exact: true }).click();
     await page.waitForURL((u) => u.pathname === '/mesero', { timeout: 90000 });
+    await expect(page.getByText('Ocupadas', { exact: true })).toBeVisible({ timeout: 60000 });
+    const tabSeccion = page.getByRole('button', { name: mesa.section, exact: true });
+    if (mesa.section && await tabSeccion.isVisible().catch(() => false)) await tabSeccion.click();
+    const tarjeta = page.getByRole('button').filter({ hasText: new RegExp(`^\\s*${mesa.number}(?!\\d)\\s*Ocupada`) }).first();
+    await expect(tarjeta).toBeVisible({ timeout: 60000 });
     await shot(page, F, '06a_mesero_mesas');
-    await page.getByRole('button').filter({ hasText: new RegExp(`^\\s*${mesa.number}(?!\\d)\\s*Ocupada`) }).first().click();
+    await tarjeta.click();
     await page.getByRole('button', { name: /Más/ }).click();
     await page.getByRole('button', { name: /Cobrar mesa/ }).click();
     const ef = page.getByRole('button', { name: /Efectivo/ });

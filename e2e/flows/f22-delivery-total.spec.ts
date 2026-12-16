@@ -46,7 +46,7 @@ async function carta(cli: Page, esc390: string, prod: any, direccion: string, me
     cuponAplicado = true;
     await cli.getByLabel('Código de cupón').fill(cupon);
     await cli.getByRole('button', { name: 'Aplicar' }).click();
-    await expect(cli.getByText(/Cupón .*-\$/)).toBeVisible();
+    await expect(cli.getByText(/Cupón .*-\$/).first()).toBeVisible(); // el desglose de delivery repite la linea del cupon
   }
   await cli.getByRole('button', { name: metodo }).last().click();
   await cli.waitForTimeout(400);

@@ -29,7 +29,7 @@ class AuthService {
       
       const response = await api.post('/auth/login', credentials);
       
-      console.log('[AUTH] Respuesta completa del servidor:', response.data);
+      if (import.meta.env.DEV) console.log('[AUTH] Respuesta completa del servidor:', response.data); // LOTE UX3: solo en desarrollo (llevaba el token a la consola)
 
       // Extraer data (puede venir envuelta o directa)
       const data = response.data?.data ?? response.data;

@@ -113,7 +113,8 @@ export function useTableRequestAlerts() {
     // LOTE UX3 (#2): al volver la red o la app a primer plano, reconecta al tiro y pide los pendientes
     const onBack = () => {
       if (document.visibilityState === 'hidden' || ac.signal.aborted || !tokenActual()) return;
-      if (!socket.connected) socket.connect();
+      // LOTE UX3 (F1): una sola peticion por conexion: si el socket estaba caido, el connect pide los pendientes
+      if (!socket.connected) { socket.connect(); return; }
       loadPendingRef.current();
     };
     window.addEventListener('online', onBack);
@@ -167,9 +168,11 @@ export function useTableRequestAlerts() {
 
   // LOTE 323 (B4-14): al abrir, los llamados sin atender de las ultimas 2 h (un equipo que se conecta tarde los ve)
   // LOTE UX3 (#2): la misma carga corre en cada (re)conexion, al volver la red y al volver a primer plano
+  const enVueloRef = useRef(false); // LOTE UX3 (F1): si ya hay una carga de pendientes en vuelo, no sale otra
   const loadPending = useCallback(() => {
     const signal = abortRef.current?.signal; // LOTE UX3 (F1): sin conexion viva del hook no se pide nada
-    if (!signal || signal.aborted) return;
+    if (!signal || signal.aborted || enVueloRef.current) return;
+    enVueloRef.current = true;
     trFetch('GET', '/table-requests', signal).then((rows: any[] | null) => {
       if (signal.aborted || !Array.isArray(rows) || !rows.length) return;
       setPendingRequests(prev => {
@@ -184,7 +187,7 @@ export function useTableRequestAlerts() {
         }));
         return add.length ? [...prev, ...add] : prev;
       });
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => { enVueloRef.current = false; });
   }, []);
   const loadPendingRef = useRef(loadPending);
   loadPendingRef.current = loadPending;

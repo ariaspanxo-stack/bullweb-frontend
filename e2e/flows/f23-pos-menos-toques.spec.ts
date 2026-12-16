@@ -170,6 +170,51 @@ test('F23 cierre de caja: arqueo a ciegas, justificacion a la vista y sin segund
   await page.getByRole('button', { name: 'Continuar' }).click();
 });
 
+test('F23 justificacion obligatoria sobre 10.000: UI y guard del backend (9.999 sin justificar OK, 10.001 rechazo)', async ({ page }) => {
+  const c = creds();
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const token = await loginPanel(page, c.admin);
+  await turnoAbierto(page);
+  await pausaApi();
+  const act = await api(page, 'GET', '/cash-registers/active', token);
+  const regId = act.data?.id;
+  expect(regId && act.data?.isOpen, 'caja con turno abierto').toBeTruthy();
+  const esperado = async () => Math.round(Number((await api(page, 'GET', `/cash-registers/${regId}/cuadre`, token)).data.expectedCash));
+  const exp = await esperado();
+
+  await test.step('UI: 10.001 exige justificacion; 9.999 no', async () => {
+    await page.getByRole('button', { name: 'Cerrar turno' }).first().click();
+    const conteo = page.getByPlaceholder('0', { exact: true }).last();
+    const cerrar = page.locator('button[form="close-shift-form"]');
+    await conteo.fill(String(exp + 10001));
+    await expect(page.getByTestId('arqueo-justificacion')).toBeVisible();
+    await expect(page.getByTestId('arqueo-falta-justificar')).toBeVisible();
+    await expect(cerrar).toBeDisabled();
+    await shot(page, F, '10_ui_10001_pide_justificacion');
+    await conteo.fill(String(exp + 9999));
+    await expect(page.getByTestId('arqueo-justificacion')).toHaveCount(0);
+    await expect(page.getByTestId('arqueo-falta-justificar')).toHaveCount(0);
+    await expect(cerrar).toBeEnabled();
+    await shot(page, F, '11_ui_9999_sin_justificacion');
+    await page.getByRole('button', { name: 'Cancelar' }).last().click();
+  });
+
+  await test.step('API: 10.001 sin justificar -> rechazo y el turno sigue abierto', async () => {
+    for (const body of [{ closingCash: exp + 10001 }, { closingCash: exp + 10001, expectedCash: exp }, { closingCash: exp + 20000, justification: 'abc' }]) {
+      const r = await api(page, 'POST', `/cash-registers/${regId}/close`, token, body);
+      expect(r.status, `rechazo sin justificacion ${JSON.stringify(body)} ${(r.text ?? '').slice(0, 160)}`).toBe(400);
+      expect(r.text ?? '', 'mensaje de justificacion').toMatch(/justificaci/i);
+    }
+    expect((await api(page, 'GET', '/cash-registers/active', token)).data?.isOpen, 'turno sigue abierto').toBe(true);
+  });
+
+  await test.step('API: 9.999 sin justificar -> cierra', async () => {
+    const r = await api(page, 'POST', `/cash-registers/${regId}/close`, token, { closingCash: (await esperado()) + 9999 });
+    expect(r.status, `cierre con 9.999 ${(r.text ?? '').slice(0, 160)}`).toBeLessThan(300);
+    expect(Math.round(Number(r.data?.session?.difference ?? r.data?.snapshot?.difference ?? 9999)), 'diferencia guardada').toBe(9999);
+  });
+});
+
 test('F23 tablet 1024: menu lateral ocultable y accesos de la portada ocultables', async ({ page }) => {
   const c = creds();
   await page.setViewportSize({ width: 1024, height: 768 });

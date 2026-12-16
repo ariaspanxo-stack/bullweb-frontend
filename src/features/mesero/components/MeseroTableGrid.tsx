@@ -3,6 +3,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 import { MeseroTableCard } from './MeseroTableCard';
+import { seccionSiRepite } from '../mesaEtiqueta';
 
 interface Props {
   tables:          any[];
@@ -11,11 +12,12 @@ interface Props {
   onSelectSection: (id: string) => void;
   onSelectTable:   (table: any) => void;
   loading:         boolean;
+  allTables?:      any[]; // LOTE UX3 MESAS: todas las secciones, para saber si un numero se repite
 }
 
 export function MeseroTableGrid({
   tables, sections, selectedSection,
-  onSelectSection, onSelectTable, loading,
+  onSelectSection, onSelectTable, loading, allTables,
 }: Props) {
 
   if (loading) {
@@ -81,6 +83,7 @@ export function MeseroTableGrid({
               <MeseroTableCard
                 key={table.id}
                 table={table}
+                seccion={seccionSiRepite(table, allTables ?? tables, sections)}
                 onClick={() => onSelectTable(table)}
               />
             ))}

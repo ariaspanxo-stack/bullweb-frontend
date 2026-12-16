@@ -36,6 +36,7 @@ export interface TableRequest {
   id:          string;
   type:        'call_waiter' | 'request_bill';
   tableNumber: string | null;
+  tableId?:    string | null; // LOTE UX3 MESAS: para mostrar la seccion si el numero se repite
   message:     string;
   tenantId:    string;
   createdAt:   string;
@@ -184,7 +185,7 @@ export function useTableRequestAlerts() {
         const have = new Set(prev.map(r => r.requestId).filter(Boolean));
         const add = rows.filter(r => r?.requestId && !have.has(r.requestId)).map(r => ({
           requestId: String(r.requestId), id: String(r.requestId), type: r.type === 'call_waiter' ? 'call_waiter' as const : 'request_bill' as const,
-          tableNumber: r.tableNumber ?? null, message: String(r.message ?? ''), tenantId: getTenantId() ?? '', createdAt: String(r.createdAt),
+          tableNumber: r.tableNumber ?? null, tableId: r.tableId ?? null, message: String(r.message ?? ''), tenantId: getTenantId() ?? '', createdAt: String(r.createdAt),
         }));
         return add.length ? [...prev, ...add] : prev;
       });

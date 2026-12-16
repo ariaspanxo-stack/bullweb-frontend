@@ -13,6 +13,7 @@ import { useMeseroMenu }         from '../../features/mesero/hooks/useMeseroMenu
 import { useMeseroOrder }        from '../../features/mesero/hooks/useMeseroOrder';
 import { useMeseroActiveOrders } from '../../features/mesero/hooks/useMeseroActiveOrders';
 import { useMeseroNotifications } from '../../features/mesero/hooks/useMeseroNotifications';
+import { etiquetaMesa }          from '../../features/mesero/mesaEtiqueta';
 
 export function MeseroPage() {
   const [activeView,    setActiveView]    = useState<'mesas' | 'mis-ordenes'>('mesas');
@@ -20,7 +21,7 @@ export function MeseroPage() {
 
   // ── Hooks — mesas, menú, orden, órdenes activas, notificaciones ─
   const {
-    tables, sections, loading: loadingTables,
+    tables, allTables, sections, loading: loadingTables,
     selectedSection, setSelectedSection, refresh: refreshTables,
   } = useMeseroTables();
 
@@ -113,6 +114,8 @@ export function MeseroPage() {
       onChangeView={setActiveView}
       tablesOccupied={tablesOccupied}
       readyCount={readyCount}
+      mesas={allTables}
+      secciones={sections}
     >
       {activeView === 'mesas' && (
         <MeseroTableGrid
@@ -122,6 +125,7 @@ export function MeseroPage() {
           onSelectSection={setSelectedSection}
           onSelectTable={handleSelectTable}
           loading={loadingTables}
+          allTables={allTables}
         />
       )}
 
@@ -141,6 +145,7 @@ export function MeseroPage() {
         <MeseroOrderView
           table={selectedTable}
           allTables={tables}
+          etiqueta={etiquetaMesa(selectedTable, allTables, sections)}
           cart={cart}
           newItems={newItems}
           cartTotal={cartTotal}

@@ -5,19 +5,23 @@ import type { TableRequest } from '@/hooks/useTableRequestAlerts';
 interface TableRequestAlertProps {
   requests: TableRequest[];
   onDismiss: (id: string) => void;
+  // LOTE UX3 MESAS (solo app mesero): "Terraza · 3" si el numero se repite entre secciones; null deja el aviso como antes
+  etiqueta?: (r: TableRequest) => string | null;
 }
 
-export default function TableRequestAlert({ requests, onDismiss }: TableRequestAlertProps) {
+export default function TableRequestAlert({ requests, onDismiss, etiqueta }: TableRequestAlertProps) {
   if (requests.length === 0) return null;
 
   const current = requests[0];
   const isCallWaiter = current.type === 'call_waiter';
+  const conSeccion = etiqueta?.(current) ?? null;
+  const mesa = conSeccion ?? current.tableNumber;
 
   const title = isCallWaiter ? '🔔 Mesero solicitado' : '📄 Cuenta solicitada';
-  const body = current.message || (
+  const body = (!conSeccion && current.message) || (
     isCallWaiter
-      ? `Mesa ${current.tableNumber || '?'} solicita mesero`
-      : `Mesa ${current.tableNumber || '?'} solicita la cuenta`
+      ? `Mesa ${mesa || '?'} solicita mesero`
+      : `Mesa ${mesa || '?'} solicita la cuenta`
   );
 
   return (
@@ -35,8 +39,8 @@ export default function TableRequestAlert({ requests, onDismiss }: TableRequestA
         <h2 className="text-2xl font-extrabold text-gray-900">{title}</h2>
         <p className="text-lg text-gray-600">{body}</p>
         {current.tableNumber && (
-          <div className="inline-block bg-orange-500 text-white font-bold text-xl px-6 py-2 rounded-full">
-            Mesa {current.tableNumber}
+          <div data-testid="aviso-mesa" className="inline-block max-w-full break-words bg-orange-500 text-white font-bold text-xl px-6 py-2 rounded-full">
+            Mesa {mesa}
           </div>
         )}
         <p className="text-sm text-gray-400">

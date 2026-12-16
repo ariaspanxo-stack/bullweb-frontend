@@ -7,7 +7,7 @@ import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom'; // LOTE 323 (Agregar cliente)
 import {
   X, Search, Plus, Minus, Trash2, ChefHat,
-  Loader2, MoreHorizontal, ClipboardList, UtensilsCrossed,
+  Loader2, MoreHorizontal, ClipboardList, UtensilsCrossed, DollarSign,
 } from 'lucide-react';
 import { MeseroActionSheet }   from './MeseroActionSheet';
 import { MeseroSplitSheet }    from './MeseroSplitSheet';
@@ -27,6 +27,7 @@ interface Props {
   // Mesa
   table:         any;
   allTables:     any[];
+  etiqueta?:     string; // LOTE UX3 MESAS: "Terraza · 3" si el numero se repite entre secciones
   // Orden
   cart:          any[];
   newItems:      any[];
@@ -57,7 +58,7 @@ interface Props {
 // Componente principal
 // ─────────────────────────────────────────────
 export function MeseroOrderView({
-  table, allTables,
+  table, allTables, etiqueta,
   cart, newItems, cartTotal,
   activeOrder, loadingOrder, submitting,
   categories, products, allProducts, selectedCategory, loadingMenu,
@@ -66,7 +67,9 @@ export function MeseroOrderView({
 }: Props) {
 
   // ── Estado local ──
-  const [activeTab,         setActiveTab]         = useState<'order' | 'menu'>('menu');
+  // LOTE UX3 MESAS (#7): una mesa con pedido abre en Orden (ahi esta Cobrar); una libre, en Menu como antes
+  const [activeTab,         setActiveTab]         = useState<'order' | 'menu'>(
+    () => ((table?.orders?.length ?? 0) > 0 || table?.status === 'OCCUPIED') ? 'order' : 'menu');
   const [search,            setSearch]            = useState('');
   const [pendingProduct,    setPendingProduct]    = useState<any | null>(null);
   const [showActionSheet,   setShowActionSheet]   = useState(false);
@@ -292,6 +295,20 @@ export function MeseroOrderView({
           </div>
         )}
 
+        {/* LOTE UX3 MESAS (#7): Cobrar visible con la mesa abierta; abre la misma hoja de cobro que "Más" → "Cobrar mesa" */}
+        {activeOrder && canCharge && cart.length > 0 && !showCheckout && !cobrado && (
+          <button
+            type="button"
+            data-testid="mesero-cobrar"
+            onClick={() => setShowCheckout(true)}
+            className="w-full min-h-[44px] px-4 py-2.5 bg-orange-500 hover:bg-orange-600 text-white rounded-2xl
+                       flex items-center justify-center gap-2 active:scale-[0.98] transition-all text-sm font-semibold"
+          >
+            <DollarSign className="w-4 h-4" />
+            Cobrar <span className="font-black">${cartTotal.toLocaleString('es-CL', { maximumFractionDigits: 0 })}</span>
+          </button>
+        )}
+
         <div className="flex gap-2">
           {/* Enviar a cocina */}
           {newItems.length > 0 && (
@@ -450,9 +467,9 @@ export function MeseroOrderView({
         {/* ── Header común ── */}
         <div className="flex-shrink-0 flex items-center justify-between
                         px-4 py-3 border-b border-gray-100 bg-white">
-          <div>
-            <h2 className="text-xl font-black text-gray-800 leading-tight">
-              Mesa {table.number}
+          <div className="min-w-0">
+            <h2 className="text-xl font-black text-gray-800 leading-tight break-words">
+              Mesa {etiqueta ?? table.number}
             </h2>
             <p className="text-sm md:text-xs text-gray-400">
               {table.section?.name}{table.section?.name ? ' · ' : ''}

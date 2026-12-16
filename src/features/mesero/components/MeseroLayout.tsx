@@ -6,7 +6,8 @@ import { Home, ClipboardList, LogOut, Download } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { InstallPWA, useInstallPWA } from '@/components/pwa/InstallPWA';
 import { ConnectionIndicator }  from './ConnectionIndicator';
-import { useTableRequestAlerts } from '@/hooks/useTableRequestAlerts';
+import { useTableRequestAlerts, type TableRequest } from '@/hooks/useTableRequestAlerts';
+import { seccionSiRepite } from '../mesaEtiqueta';
 import TableRequestAlert from '@/components/TableRequestAlert';
 import { WaiterPaymentBlocked, closeWaiterSession } from './WaiterPaymentBlocked';
 
@@ -16,13 +17,21 @@ interface Props {
   onChangeView:   (v: 'mesas' | 'mis-ordenes') => void;
   tablesOccupied: number;
   readyCount:     number;
+  mesas?:         any[]; // LOTE UX3 MESAS: todas las mesas y secciones, para la seccion en el aviso de llamado
+  secciones?:     any[];
 }
 
 export function MeseroLayout({
-  children, activeView, onChangeView, tablesOccupied, readyCount,
+  children, activeView, onChangeView, tablesOccupied, readyCount, mesas = [], secciones = [],
 }: Props) {
   const navigate = useNavigate();
   const { pendingRequests, dismissRequest } = useTableRequestAlerts();
+  // LOTE UX3 MESAS: con el id de la mesa (lo manda el QR) se sabe la seccion; sin id el aviso queda como antes
+  const etiquetaLlamado = (r: TableRequest) => {
+    const t = r.tableId ? mesas.find((x) => x?.id === r.tableId) : null;
+    const s = t ? seccionSiRepite(t, mesas, secciones) : null;
+    return s ? `${s} · ${t.number}` : null;
+  };
   const { canInstall, handleInstall } = useInstallPWA();
 
   return (
@@ -110,6 +119,7 @@ export function MeseroLayout({
     <TableRequestAlert
       requests={pendingRequests}
       onDismiss={dismissRequest}
+      etiqueta={etiquetaLlamado}
     />
     </>
   );

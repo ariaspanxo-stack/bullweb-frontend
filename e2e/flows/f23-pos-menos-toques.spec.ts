@@ -18,6 +18,17 @@ function psql(sql: string): string {
 }
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 test.beforeAll(() => assertFlow(F));
+// Opciones que cubren los grupos obligatorios (minSelect) y al menos una opcion del primer grupo con opciones
+function elegirMods(prod: any): Array<{ group: any; option: any }> {
+  const out: Array<{ group: any; option: any }> = [];
+  for (const g of prod.modifierGroups ?? []) {
+    const opts = g.options ?? [];
+    const n = Math.max(g.required ? 1 : 0, Number(g.minSelect ?? 0));
+    for (const o of opts.slice(0, n)) out.push({ group: g, option: o });
+  }
+  if (!out.length) { const g = prod.modifierGroups.find((x: any) => (x.options ?? []).length > 0); out.push({ group: g, option: g.options[0] }); }
+  return out;
+}
 
 async function turnoAbierto(page: any) {
   await goto(page, '/restaurant');
@@ -42,8 +53,8 @@ test('F23 mesa: modificadores en cocina y cobro, Cobrar como CTA y Todo con un m
   const prods = menu.data.categories.flatMap((x: any) => x.products ?? []);
   const conMods = prods.find((p: any) => p.available && (p.modifierGroups ?? []).some((g: any) => (g.options ?? []).length > 0));
   expect(conMods, 'producto con modificadores en la carta').toBeTruthy();
-  const grupo = conMods.modifierGroups.find((g: any) => (g.options ?? []).length > 0);
-  const opcion = grupo.options[0];
+  const mods = elegirMods(conMods);
+  const opcion = mods[0].option;
   const fila = psql(`SELECT id || '|' || number || '|' || COALESCE((SELECT s.name FROM sections s WHERE s.id = tables."sectionId"), '') FROM tables WHERE "tenantId"::text = '${SANDBOX_TENANT_ID}' AND status = 'AVAILABLE' AND active AND "deletedAt" IS NULL AND "currentOrderId" IS NULL
     AND NOT EXISTS (SELECT 1 FROM orders o WHERE o."tableId" = tables.id AND o.status::text IN ('PENDING', 'PREPARING', 'READY', 'DELIVERED')) ORDER BY number LIMIT 1`);
   expect(fila, 'mesa libre en la BD').toBeTruthy();
@@ -53,9 +64,9 @@ test('F23 mesa: modificadores en cocina y cobro, Cobrar como CTA y Todo con un m
   await test.step('pedido de mesa con modificador por API', async () => {
     const r = await api(page, 'POST', '/pos/orders', token, {
       type: 'DINE_IN', tableId: mesaId, customerName: `${MARK}F23-mesa`,
-      items: [{ productId: conMods.id, quantity: 1, modifiers: [{ optionId: opcion.id, name: opcion.name, price: Number(opcion.price ?? opcion.priceDelta ?? 0), quantity: 1 }] }],
+      items: [{ productId: conMods.id, quantity: 1, modifiers: mods.map((m) => ({ optionId: m.option.id, name: m.option.name, price: Number(m.option.price ?? m.option.priceDelta ?? 0), quantity: 1 })) }],
     });
-    expect(r.status, 'POST /pos/orders').toBeLessThan(300);
+    expect(r.status, `POST /pos/orders ${JSON.stringify(r.data ?? r).slice(0, 200)}`).toBeLessThan(300);
     order = r.data;
   });
 
@@ -108,15 +119,15 @@ test('F23 aviso QR con modificadores', async ({ page }) => {
   const prods = menu.data.categories.flatMap((x: any) => x.products ?? []);
   const conMods = prods.find((p: any) => p.available && p.showInQr !== false && !(p.trackStock && Number(p.stock) <= 0) && (p.modifierGroups ?? []).some((g: any) => (g.options ?? []).length > 0));
   expect(conMods, 'producto con modificadores en la carta').toBeTruthy();
-  const grupo = conMods.modifierGroups.find((g: any) => (g.options ?? []).length > 0);
-  const opcion = grupo.options[0];
+  const mods = elegirMods(conMods);
+  const opcion = mods[0].option;
   const horas0 = psql(`SELECT COALESCE("cartaBusinessHours"::text, 'NULL') FROM tenants WHERE id = '${SANDBOX_TENANT_ID}'`);
   psql(`UPDATE tenants SET "cartaBusinessHours" = (SELECT jsonb_object_agg(d, '{"open": "00:00", "close": "23:59", "enabled": true}'::jsonb) FROM unnest(ARRAY['monday','tuesday','wednesday','thursday','friday','saturday','sunday']) d) WHERE id = '${SANDBOX_TENANT_ID}'`);
   try {
     const cliente = `${MARK}F23-qr-${Date.now().toString(36)}`;
     const r = await page.request.post('/api/public/orders', { data: {
       tenantSlug: SANDBOX_SLUG, orderType: 'mostrador', customerName: cliente, customerPhone: '+56 9 9023 0023', paymentMethod: 'efectivo',
-      items: [{ productId: conMods.id, name: conMods.name, price: Number(conMods.price), quantity: 1, modifiers: [{ groupId: grupo.id, optionId: opcion.id }] }],
+      items: [{ productId: conMods.id, name: conMods.name, price: Number(conMods.price), quantity: 1, modifiers: mods.map((m) => ({ groupId: m.group.id, optionId: m.option.id })) }],
     } });
     expect(r.status(), `POST /public/orders ${(await r.text()).slice(0, 200)}`).toBeLessThan(300);
     const aviso = page.getByTestId('qr-item-mods').first();

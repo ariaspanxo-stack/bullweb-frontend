@@ -113,8 +113,9 @@ export function useTableRequestAlerts() {
     // LOTE UX3 (#2): al volver la red o la app a primer plano, reconecta al tiro y pide los pendientes
     const onBack = () => {
       if (document.visibilityState === 'hidden' || ac.signal.aborted || !tokenActual()) return;
-      // LOTE UX3 (F1): una sola peticion por conexion: si el socket estaba caido, el connect pide los pendientes
-      if (!socket.connected) { socket.connect(); return; }
+      // LOTE UX3 (F1): una sola peticion por conexion: si el socket estaba caido, el connect pide los pendientes.
+      // disconnect + connect reinicia la espera de reintento (connect solo, en plena espera, esperaba hasta 10 s)
+      if (!socket.connected) { socket.disconnect(); socket.connect(); return; }
       loadPendingRef.current();
     };
     window.addEventListener('online', onBack);

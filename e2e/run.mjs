@@ -147,8 +147,8 @@ async function subirBackend() {
     m.unref(); registrar(m.pid, `mp ${P.mp}`);
     console.log(`MP simulado ${P.mp} arriba`);
   }
-  // con desplazamiento, copia de dist/server.js con nombre propio (mismo directorio: los require relativos siguen igual)
-  if (OFF) writeFileSync(resolve(work, 'dist', `server_off${OFF}.js`), readFileSync(resolve(work, 'dist', 'server.js')));
+  // con desplazamiento, lanzador de una linea con nombre propio (una copia de server.js no sirve: hay require circulares a ./server)
+  if (OFF) writeFileSync(resolve(work, 'dist', `server_off${OFF}.js`), "require('./server.js');\n");
   const child = spawn(process.execPath, [OFF ? `dist\\server_off${OFF}.js` : 'dist/server.js'], { cwd: work, env: { ...process.env, ...vars }, detached: true, windowsHide: true, stdio: ['ignore', log, log] });
   backendVivo = true;
   registrar(child.pid, `backend ${P.be}`);

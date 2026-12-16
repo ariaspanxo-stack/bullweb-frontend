@@ -82,8 +82,10 @@ export function useTableRequestAlerts() {
       auth:                 contextSocketAuth, // TAREA 281: handshake autenticado
       transports:           ['websocket', 'polling'],
       reconnection:         true,
-      reconnectionAttempts: 10,
-      reconnectionDelay:    2000,
+      // LOTE UX3 (#2): reintentos sin tope (antes 10: tras un corte largo el socket no volvia nunca)
+      reconnectionAttempts: Infinity,
+      reconnectionDelay:    1000,
+      reconnectionDelayMax: 5000,
     });
 
     socketRef.current = socket;
@@ -93,7 +95,18 @@ export function useTableRequestAlerts() {
       if (tid) {
         socket.emit('joinTenantRoom', { tenantId: tid, room: 'mesero' });
       }
+      // LOTE UX3 (#2): al (re)conectar se piden los llamados pendientes: los hechos sin conexion no llegan por socket
+      loadPendingRef.current();
     });
+
+    // LOTE UX3 (#2): al volver la red o la app a primer plano, reconecta al tiro y pide los pendientes
+    const onBack = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (!socket.connected) socket.connect();
+      loadPendingRef.current();
+    };
+    window.addEventListener('online', onBack);
+    document.addEventListener('visibilitychange', onBack);
 
     // ── Escuchar evento table_request del backend ──
     // LOTE 323 (B4-14): otro equipo atendio el llamado -> se quita aqui tambien
@@ -107,6 +120,8 @@ export function useTableRequestAlerts() {
         id: data.requestId ? String(data.requestId) : `tr_${Date.now()}_${++idCounter}`,
       };
       setPendingRequests(prev => {
+        // LOTE UX3 (#2): mismo llamado ya traido por la recarga -> no se duplica
+        if (request.requestId && prev.some(r => r.requestId === request.requestId)) return prev;
         // Evitar duplicados por tableNumber+type en los últimos 10s
         const isDuplicate = prev.some(r =>
           r.tableNumber === request.tableNumber &&
@@ -122,6 +137,8 @@ export function useTableRequestAlerts() {
     });
 
     return () => {
+      window.removeEventListener('online', onBack);
+      document.removeEventListener('visibilitychange', onBack);
       const tid = getTenantId();
       if (tid) {
         socket.emit('leaveTenantRoom', { tenantId: tid, room: 'mesero' });
@@ -132,10 +149,15 @@ export function useTableRequestAlerts() {
   }, []);
 
   // LOTE 323 (B4-14): al abrir, los llamados sin atender de las ultimas 2 h (un equipo que se conecta tarde los ve)
-  useEffect(() => {
+  // LOTE UX3 (#2): la misma carga corre en cada (re)conexion, al volver la red y al volver a primer plano
+  const loadPending = useCallback(() => {
     trFetch('GET', '/table-requests').then((rows: any[] | null) => {
       if (!Array.isArray(rows) || !rows.length) return;
       setPendingRequests(prev => {
+        // LOTE UX3 (#2): un llamado que llego por socket sin requestId se reemplaza por el del servidor (sin duplicar)
+        const pending = rows.filter(r => r?.requestId);
+        prev = prev.filter(p => p.requestId || !pending.some(r =>
+          (r.tableNumber ?? null) === p.tableNumber && (r.type === 'call_waiter' ? 'call_waiter' : 'request_bill') === p.type));
         const have = new Set(prev.map(r => r.requestId).filter(Boolean));
         const add = rows.filter(r => r?.requestId && !have.has(r.requestId)).map(r => ({
           requestId: String(r.requestId), id: String(r.requestId), type: r.type === 'call_waiter' ? 'call_waiter' as const : 'request_bill' as const,
@@ -145,6 +167,8 @@ export function useTableRequestAlerts() {
       });
     }).catch(() => {});
   }, []);
+  const loadPendingRef = useRef(loadPending);
+  loadPendingRef.current = loadPending;
 
   // ── Helper para descartar ──────────────────────────────────────
   // LOTE 323 (B4-14): descartar = atendido: se confirma en el servidor y se quita de todos los equipos

@@ -110,6 +110,7 @@ export function useMeseroActiveOrders() {
     onOrderUpdated:  handleOrderUpdated,
     onOrderReady:    handleOrderReady,
     onItemsProgress: handleItemsProgress,
+    onReconnect:     () => { void load(); }, // LOTE UX3 (#2): al reconectar o volver a primer plano, recarga Mis ordenes
   });
 
   const readyCount     = tables.filter(t => t.activeOrder?.status === 'READY').length;

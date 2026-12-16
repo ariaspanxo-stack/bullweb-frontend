@@ -24,6 +24,7 @@ interface MeseroSocketEvents {
   onOrderReady?:   (data: { orderId: string; order: any }) => void;
   onItemsProgress?: (data: { orderId: string; status: string; items: { id: string; status: string }[] }) => void; // TAREA 280
   onOrdersChanged?: () => void; // HOTFIX 300: escritura de pedidos/mesas en el tenant (POS, mesero, QR)
+  onReconnect?: () => void; // LOTE UX3 (#2): reconexion, red de vuelta o app a primer plano (por defecto, onOrdersChanged)
 }
 
 let _idCounter = 0;
@@ -67,11 +68,14 @@ export function useMeseroSocket(events: MeseroSocketEvents) {
       auth:                waiterSocketAuth, // TAREA 281: handshake autenticado
       transports:          ['websocket', 'polling'],
       reconnection:        true,
-      reconnectionAttempts: 5,
-      reconnectionDelay:   2000,
+      // LOTE UX3 (#2): reintentos sin tope (antes 5: tras ~20 s sin red el telefono quedaba sin tiempo real hasta recargar)
+      reconnectionAttempts: Infinity,
+      reconnectionDelay:   1000,
+      reconnectionDelayMax: 5000,
     });
 
     socketRef.current = socket;
+    let everConnected = false; // LOTE UX3 (#2)
 
     socket.on('connect', () => {
       console.log('[Mesero WS] Conectado:', socket.id);
@@ -82,7 +86,19 @@ export function useMeseroSocket(events: MeseroSocketEvents) {
       if (tid) {
         socket.emit('joinTenantRoom', { tenantId: tid, room: 'mesero' });
       }
+      // LOTE UX3 (#2): al reconectar se recargan mesas y pedidos (lo cambiado sin conexion no llega por socket)
+      if (everConnected) (eventsRef.current.onReconnect ?? eventsRef.current.onOrdersChanged)?.();
+      everConnected = true;
     });
+
+    // LOTE UX3 (#2): al volver la red o la app a primer plano, reconecta al tiro y recarga
+    const onBack = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (!socket.connected) socket.connect();
+      (eventsRef.current.onReconnect ?? eventsRef.current.onOrdersChanged)?.();
+    };
+    window.addEventListener('online', onBack);
+    document.addEventListener('visibilitychange', onBack);
 
     socket.on('disconnect', (reason) => {
       console.log('[Mesero WS] Desconectado:', reason);
@@ -139,6 +155,8 @@ export function useMeseroSocket(events: MeseroSocketEvents) {
     });
 
     return () => {
+      window.removeEventListener('online', onBack);
+      document.removeEventListener('visibilitychange', onBack);
       const tid = getTenantId();
       if (tid) {
         socket.emit('leaveTenantRoom', { tenantId: tid, room: 'mesero' });

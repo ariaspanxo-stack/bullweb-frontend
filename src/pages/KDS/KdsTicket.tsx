@@ -142,12 +142,12 @@ function KdsTicketBase({ order, mode, thresholds, leaving, busy, onItem, onAllRe
                     {item.products?.name || item.name || 'Producto'}
                   </span>
                   {mods.length > 0 && (
-                    <span className="block mt-[0.15em] text-amber-300 font-semibold text-[0.9em] leading-snug">
+                    <span className="block mt-[0.15em] text-amber-300 font-semibold text-[length:max(20px,1em)] leading-snug" data-testid="kds-modificadores">
                       {mods.join(' · ')}
                     </span>
                   )}
                   {item.notes && (
-                    <span className="mt-[0.15em] flex items-start gap-[0.25em] text-amber-300 font-bold text-[0.9em] leading-snug" data-testid="kds-nota">
+                    <span className="mt-[0.15em] flex items-start gap-[0.25em] text-amber-300 font-bold text-[length:max(20px,1em)] leading-snug" data-testid="kds-nota">
                       <AlertTriangle className="w-[1em] h-[1em] mt-[0.15em] shrink-0" aria-hidden />
                       <span>{item.notes}</span>
                     </span>

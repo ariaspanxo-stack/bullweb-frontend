@@ -4,9 +4,10 @@
 // Muestra el mismo seguimiento que la pantalla "Pedido enviado" (QrOrderTracking) y "Hacer otro pedido".
 // Sin datos personales: el estado público solo trae estado, montos, minutos y el WhatsApp del local.
 // ═══════════════════════════════════════════════════════════════
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { QrOrderTracking, saveActiveQrOrder, readActiveQrOrder } from '@/components/carta/QrOrderTracking';
+import { QrOrderTracking, EncabezadoSeguimiento, saveActiveQrOrder, readActiveQrOrder } from '@/components/carta/QrOrderTracking';
+import type { QrOrderPhase } from '@/hooks/useQrOrderStatus';
 import { aaSafeColor } from '@/lib/cartaUi'; // HOTFIX 304
 
 interface CartaHeader { restaurantName: string; logo: string | null; themeColor: string; whatsapp?: string | null }
@@ -16,6 +17,9 @@ export default function CartaPedido() {
   const validId = /^[0-9a-f-]{36}$/i.test(orderId);
   const [header,   setHeader]   = useState<CartaHeader | null>(null);
   const [notFound, setNotFound] = useState(!validId);
+  // LOTE-UX1-CARTA (#5): encabezado segun el estado vivo del pedido
+  const [fase, setFase] = useState<{ st: QrOrderPhase; del: boolean } | null>(null);
+  const alCambiarFase = useCallback((st: QrOrderPhase, del: boolean) => setFase({ st, del }), []);
 
   useEffect(() => {
     let alive = true;
@@ -58,7 +62,10 @@ export default function CartaPedido() {
             <p className="text-sm text-zinc-400 mt-1">Revisa el enlace o vuelve a la carta para hacer un pedido nuevo.</p>
           </div>
         ) : (
-          <QrOrderTracking orderId={orderId} tenantSlug={slug} themeColor={themeColor} />
+          <>
+            {fase && <EncabezadoSeguimiento st={fase.st} isDel={fase.del} />}
+            <QrOrderTracking orderId={orderId} tenantSlug={slug} themeColor={themeColor} onPhase={alCambiarFase} />
+          </>
         )}
 
         <Link

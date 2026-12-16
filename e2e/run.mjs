@@ -12,6 +12,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 const FE = resolve(here, '..');
 const WS = resolve(FE, '..');
 const RUN = resolve(here, '.run');
+// LOTE UX2-COBRO: puertos del montaje por variable (por defecto 5433/4299/5175; el cluster propio de UX2C usa 5453/4314/5194)
+const PG_PORT = process.env.E2E_PG_PORT ?? '5433';
+const BE_PORT = process.env.E2E_BACKEND_PORT ?? '4299';
+const FE_PORT = process.env.E2E_FRONT_PORT ?? '5175';
 mkdirSync(RUN, { recursive: true });
 
 const [, , env, ...flags] = process.argv;
@@ -38,7 +42,7 @@ if (env === 'local' && !sinMontaje && !mantener && !bajar && listaFlujos.length 
   const resumenFlujos = [];
   const puertosLibres = () => {
     for (let i = 0; i < 30; i++) {
-      const r = spawnSync('powershell.exe', ['-NoProfile', '-Command', '(Get-NetTCPConnection -State Listen -LocalPort 4299,5175 -ErrorAction SilentlyContinue | Measure-Object).Count'], { encoding: 'utf8' });
+      const r = spawnSync('powershell.exe', ['-NoProfile', '-Command', '(Get-NetTCPConnection -State Listen -LocalPort ${BE_PORT},${FE_PORT} -ErrorAction SilentlyContinue | Measure-Object).Count'], { encoding: 'utf8' });
       if (String(r.stdout).trim() === '0') return true;
       spawnSync('powershell.exe', ['-NoProfile', '-Command', 'Start-Sleep -Seconds 1']);
     }
@@ -50,12 +54,12 @@ if (env === 'local' && !sinMontaje && !mantener && !bajar && listaFlujos.length 
     let r = null; let nota = '';
     // Un reintento solo si el flujo cayo por el preview antes de correr pruebas (falla de montaje, no del flujo).
     for (let intento = 1; intento <= 2; intento++) {
-      if (!puertosLibres()) console.log('AVISO: 4299 o 5175 siguen ocupados tras 30 s');
+      if (!puertosLibres()) console.log(`AVISO: ${BE_PORT} o ${FE_PORT} siguen ocupados tras 30 s`);
       console.log(`\n######## FLUJO ${f}: montaje limpio${intento > 1 ? ' (REINTENTO por preview)' : ''}`);
       r = spawnSync(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', env: process.env, maxBuffer: 1 << 26 });
       process.stdout.write(r.stdout ?? ''); process.stderr.write(r.stderr ?? '');
       const salida = `${r.stdout ?? ''}${r.stderr ?? ''}`;
-      if (r.status === 0 || !/preview 5175 no respondio/.test(salida) || /== RESULTADO/.test(salida)) break;
+      if (r.status === 0 || !/preview \d+ no respondio/.test(salida) || /== RESULTADO/.test(salida)) break;
       nota = ' (1 reintento por preview)';
     }
     resumenFlujos.push(`${r.status === 0 ? 'OK   ' : 'FALLA'} ${f} rc=${r.status} ${Math.round((Date.now() - t) / 1000)} s${nota}`);
@@ -67,7 +71,7 @@ if (env === 'local' && !sinMontaje && !mantener && !bajar && listaFlujos.length 
 const dotenv = () => Object.fromEntries(readFileSync(resolve(FE, '.env.e2e'), 'utf8').split(/\r?\n/).map((l) => l.match(/^([A-Z0-9_]+)=(.*)$/)).filter(Boolean).map((m) => [m[1], m[2].trim()]));
 const GIT_BASH = 'C:/Program Files/Git/bin/bash.exe';
 const pgBin = () => dotenv().E2E_PG_BIN ?? 'C:/Users/Francisco/bullweb_pgtest/pgsql/bin';
-const pgData = () => dotenv().E2E_PG_DATA ?? 'C:/Users/Francisco/bullweb_pgtest/data';
+const pgData = () => process.env.E2E_PG_DATA ?? dotenv().E2E_PG_DATA ?? 'C:/Users/Francisco/bullweb_pgtest/data';
 
 function bash(args, opts = {}) {
   const r = spawnSync(GIT_BASH, args, { cwd: WS, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26, ...opts });
@@ -75,7 +79,7 @@ function bash(args, opts = {}) {
 }
 function psqlFile(file, vars = []) {
   // LOTE 345: vars = ['flag=true'] se pasan como -v (variables de psql del archivo)
-  const r = spawnSync(`${pgBin()}/psql.exe`, ['-h', '127.0.0.1', '-p', '5433', '-U', 'postgres', '-d', 'bullweb_test', '-X', '-A', '-t', '-q', '-v', 'ON_ERROR_STOP=1', ...vars.flatMap((v) => ['-v', v]), '-f', file], { encoding: 'utf8' });
+  const r = spawnSync(`${pgBin()}/psql.exe`, ['-h', '127.0.0.1', '-p', PG_PORT, '-U', 'postgres', '-d', 'bullweb_test', '-X', '-A', '-t', '-q', '-v', 'ON_ERROR_STOP=1', ...vars.flatMap((v) => ['-v', v]), '-f', file], { encoding: 'utf8' });
   return { rc: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
 }
 function npx(args, extraEnv = {}) {
@@ -110,19 +114,19 @@ async function subirBackend() {
   const vars = Object.fromEntries(readFileSync(resolve(work, '.env.test'), 'utf8').split(/\r?\n/).map((l) => l.match(/^([A-Z_]+)=(.*)$/)).filter(Boolean).map((m) => [m[1], m[2]]));
   // LOTE 314: rama con envio por tramos -> Google simulado local (nada sale a internet); el montaje lo detiene al bajar
   if (vars.GOOGLE_MAPS_API_BASE && existsSync(resolve(WS, '_deploy', '_314_google_simulado.js'))) {
-    const g = spawn(process.execPath, [resolve(WS, '_deploy', '_314_google_simulado.js')], { detached: true, windowsHide: true, stdio: ['ignore', log, log] });
+    const g = spawn(process.execPath, [resolve(WS, '_deploy', '_314_google_simulado.js')], { env: { ...process.env, GSIM_PORT: process.env.E2E_GSIM_PORT ?? '4397' }, detached: true, windowsHide: true, stdio: ['ignore', log, log] });
     g.unref();
     console.log('google simulado 4397 arriba');
   }
   // LOTE 321: rama con chat del dueno -> modelo simulado local 4398 (nada sale a internet); el montaje lo detiene al bajar
-  if (vars.GEMINI_API_BASE === 'http://127.0.0.1:4398' && existsSync(resolve(WS, '_deploy', '_copiloto_simulado.js'))) {
-    const s = spawn(process.execPath, [resolve(WS, '_deploy', '_copiloto_simulado.js')], { detached: true, windowsHide: true, stdio: ['ignore', log, log] });
+  if (vars.GEMINI_API_BASE === `http://127.0.0.1:${process.env.E2E_COP_PORT ?? '4398'}` && existsSync(resolve(WS, '_deploy', '_copiloto_simulado.js'))) {
+    const s = spawn(process.execPath, [resolve(WS, '_deploy', '_copiloto_simulado.js')], { env: { ...process.env, COP_SIM_PORT: process.env.E2E_COP_PORT ?? '4398' }, detached: true, windowsHide: true, stdio: ['ignore', log, log] });
     s.unref();
     console.log('modelo simulado 4398 arriba');
   }
   // LOTE 329 (traido de e2e-mp-a): MP simulado 4399 para el F5-MP solo con E2E_MP=1 (nada sale a internet); el montaje lo detiene al bajar
-  if (process.env.E2E_MP === '1' && vars.MP_API_URL === 'http://127.0.0.1:4399' && existsSync(resolve(WS, '_deploy', '_mpa_mp_simulado.js'))) {
-    const m = spawn(process.execPath, [resolve(WS, '_deploy', '_mpa_mp_simulado.js')], { env: { ...process.env, ...vars }, detached: true, windowsHide: true, stdio: ['ignore', log, log] });
+  if (process.env.E2E_MP === '1' && vars.MP_API_URL === `http://127.0.0.1:${process.env.E2E_MP_PORT ?? '4399'}` && existsSync(resolve(WS, '_deploy', '_mpa_mp_simulado.js'))) {
+    const m = spawn(process.execPath, [resolve(WS, '_deploy', '_mpa_mp_simulado.js')], { env: { ...process.env, ...vars, MP_SIM_PORT: process.env.E2E_MP_PORT ?? '4399' }, detached: true, windowsHide: true, stdio: ['ignore', log, log] });
     m.unref();
     console.log('MP simulado 4399 arriba');
   }
@@ -131,14 +135,14 @@ async function subirBackend() {
   child.on('exit', (code, signal) => { backendVivo = false; console.log(`BACKEND LOCAL TERMINO code=${code} signal=${signal}`); });
   child.unref();
   for (let i = 0; i < 60; i++) {
-    try { if ((await fetch('http://127.0.0.1:4299/health')).ok) { console.log('backend 4299 responde'); return; } } catch { /* aun no */ }
+    try { if ((await fetch(`http://127.0.0.1:${BE_PORT}/health`)).ok) { console.log(`backend ${BE_PORT} responde`); return; } } catch { /* aun no */ }
     await espera(2000);
   }
-  throw new Error('backend 4299 no respondio');
+  throw new Error(`backend ${BE_PORT} no respondio`);
 }
 
 async function subirPreview() {
-  const viteEnv = { VITE_API_URL: '/api', VITE_WS_URL: 'http://127.0.0.1:5175', VITE_ENV: 'e2e' };
+  const viteEnv = { VITE_API_URL: '/api', VITE_WS_URL: `http://127.0.0.1:${FE_PORT}`, VITE_ENV: 'e2e' };
   let rc;
   if (ref) {
     // El arbol queda en la rama de la suite: el frontend a probar sale de git archive a e2e/.ref y compila con su propia configuracion.
@@ -159,11 +163,11 @@ async function subirPreview() {
   child.unref();
   // LOTE 342: con un montaje por flujo el preview a veces tarda mas de 30 s en responder; se espera hasta 90 s y se muestra su log si no llega.
   for (let i = 0; i < 90; i++) {
-    try { if ((await fetch('http://127.0.0.1:5175/login')).ok) { if (i > 30) console.log(`preview 5175 respondio a los ${i} s`); return; } } catch { /* aun no */ }
+    try { if ((await fetch(`http://127.0.0.1:${FE_PORT}/login`)).ok) { if (i > 30) console.log(`preview ${FE_PORT} respondio a los ${i} s`); return; } } catch { /* aun no */ }
     await espera(1000);
   }
   console.log(`preview.log (final): ${readFileSync(resolve(RUN, 'preview.log'), 'utf8').slice(-600)}`);
-  throw new Error('preview 5175 no respondio');
+  throw new Error(`preview ${FE_PORT} no respondio`);
 }
 
 function correrPlaywright() {
@@ -236,7 +240,7 @@ try {
   rc = correrPlaywright();
   if (env === 'local') {
     const sonda = async (u) => { try { return (await fetch(u)).status; } catch (e) { return `ERROR ${e.cause?.code ?? e.message}`; } };
-    console.log(`tras la suite: backend=${await sonda('http://127.0.0.1:4299/health')} preview=${await sonda('http://127.0.0.1:5175/login')} proxy=${await sonda('http://127.0.0.1:5175/api/public/hours?slug=tu-mejor-sabor-216e63')}`);
+    console.log(`tras la suite: backend=${await sonda(`http://127.0.0.1:${BE_PORT}/health`)} preview=${await sonda(`http://127.0.0.1:${FE_PORT}/login`)} proxy=${await sonda(`http://127.0.0.1:${FE_PORT}/api/public/hours?slug=tu-mejor-sabor-216e63`)}`);
   }
   const filas = resumen();
   console.log(`\n== RESULTADO ${env} (${Math.round((Date.now() - t0) / 1000)} s)`);

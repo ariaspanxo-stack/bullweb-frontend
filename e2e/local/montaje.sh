@@ -18,7 +18,7 @@ listeners() { powershell.exe -NoProfile -Command "(Get-NetTCPConnection -State L
 # detiene solo los PID anotados (con su arbol, y solo si la linea de comando sigue siendo la del montaje) y solo detiene el postgres que esta ventana arranco.
 VENTANA="${E2E_VENTANA:-}"; REG="${E2E_REGISTRO:-}"; DUENO="$RUN/.e2e_dueno"
 # LOTE-UX1-CARTA: con E2E_OFFSET los procesos se lanzan como dist\server.js, .run/sim_*.js y vite.e2e-propio.config (ver run.mjs)
-PATRON='dist[/\\]server\.js|_mpa_mp_simulado|_314_google_simulado|_copiloto_simulado|sim_(google|modelo|mp)\.js|vite.*preview.*vite\.e2e(-propio)?\.config'
+PATRON='dist[/\\]server(_off[0-9]+)?\.js|_mpa_mp_simulado|_314_google_simulado|_copiloto_simulado|sim_(google|modelo|mp)(_off[0-9]+)?\.js|vite.*preview.*vite\.e2e(-propio)?\.config'
 pids_propios() { grep -E '^pid=[0-9]+' "$REG" 2>/dev/null | sed -E 's/^pid=([0-9]+).*/\1/' | sort -u | tr '\n' ',' | sed 's/,$//'; }
 detener() {
   local P; P=$(pids_propios)

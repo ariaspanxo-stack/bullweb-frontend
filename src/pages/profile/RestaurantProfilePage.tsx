@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import { Building2, Camera, Loader2, Globe, Instagram, Facebook } from 'lucide-react';
 import api from '@/services/api';
 import toast from 'react-hot-toast';
+import { usePlan } from '@/hooks/usePlan'; // LOTE UX4-ALTA
+import { planLabel } from '@/lib/planLabel'; // LOTE UX4-ALTA
 
 interface TenantProfile {
   id: string;
@@ -25,6 +27,7 @@ interface TenantProfile {
 
 export function RestaurantProfilePage() {
   const [profile, setProfile]   = useState<TenantProfile | null>(null);
+  const { plan: effectivePlan } = usePlan(); // LOTE UX4-ALTA
   const [form, setForm]         = useState<Partial<TenantProfile>>({});
   const [loading, setLoading]   = useState(true);
   const [saving, setSaving]     = useState(false);
@@ -255,9 +258,9 @@ export function RestaurantProfilePage() {
 
       {/* Info de solo lectura */}
       <div className="bg-gray-50 rounded-2xl border border-gray-100 p-5 text-sm text-gray-500 space-y-1">
-        <p><span className="font-medium text-gray-700">Slug:</span> {profile?.slug}</p>
+        {/* LOTE UX4-ALTA: sin "Slug" ni el codigo interno del plan */}
         <p><span className="font-medium text-gray-700">Email de contacto:</span> {profile?.contact_email}</p>
-        <p><span className="font-medium text-gray-700">Plan:</span> {profile?.plan}</p>
+        <p><span className="font-medium text-gray-700">Plan:</span> {planLabel(effectivePlan)}</p>
       </div>
     </div>
   );

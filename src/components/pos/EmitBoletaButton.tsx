@@ -13,6 +13,8 @@ import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { usePermission } from '@/hooks/usePermission';
+import { usePlan } from '@/hooks/usePlan'; // LOTE UX4-ALTA
+import { useAuthStore } from '@/store/authStore'; // LOTE UX4-ALTA
 import api from '@/services/api';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
@@ -29,6 +31,10 @@ interface EmitBoletaButtonProps {
 
 export function EmitBoletaButton({ orderId, isConfigured, onEmitted }: EmitBoletaButtonProps) {
   const canIssueBoleta = usePermission('billing.issue_boleta');
+  // LOTE UX4-ALTA: sin el modulo 'facturacion' encendido no se consulta /dte/settings (evita el 403)
+  const { moduleState } = usePlan();
+  const isPlatformSA = useAuthStore(s => s.isSuperAdmin);
+  const dteModuleOn = isPlatformSA || moduleState('facturacion')?.enabled === true;
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [email, setEmail] = useState('');
@@ -50,7 +56,7 @@ export function EmitBoletaButton({ orderId, isConfigured, onEmitted }: EmitBolet
     queryFn: () => api.get('/dte/settings').then((r: any) => (r?.data?.data ?? r?.data) as { enabled: boolean; active: boolean; boletaPorDefecto: 'siempre' | 'preguntar' | 'nunca' }),
     staleTime: 60_000,
     retry: false,
-    enabled: isConfigured && canIssueBoleta,
+    enabled: isConfigured && canIssueBoleta && dteModuleOn,
   });
   const modo = settingsQ.data?.enabled && settingsQ.data?.active ? settingsQ.data.boletaPorDefecto : null;
   const autoDone = useRef<string | null>(null);

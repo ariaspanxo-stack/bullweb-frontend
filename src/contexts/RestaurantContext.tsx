@@ -193,7 +193,10 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
   const location = useLocation();
   const socketRef = useRef<Socket | null>(null);
   const user = useAuthStore(s => s.user);
-  const { isBasico, planReady } = usePlan();
+  const { isBasico, planReady, moduleState } = usePlan();
+  // LOTE UX4-ALTA: sin el modulo 'facturacion' encendido el backend responde 403; no se llama a /dte/settings.
+  const isPlatformSA = useAuthStore(s => s.isSuperAdmin);
+  const dteModuleOn = isPlatformSA || moduleState('facturacion')?.enabled === true;
   const userRef = useRef(user);
   useEffect(() => { userRef.current = user; }, [user]);
 
@@ -415,7 +418,7 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
     const perms = (user?.role?.permissions ?? []) as string[];
     const hasBillingPerm =
       perms.includes('ALL_PERMISSIONS') || perms.some(p => p.startsWith('billing.'));
-    if (hasBillingPerm) {
+    if (hasBillingPerm && dteModuleOn) {
       api.get('/dte/settings')
         .then(({ data }) => { const s = ((data as any)?.data ?? data) as any; setDteIsConfigured(!!(s?.enabled && s?.active && s?.boletaPorDefecto !== 'nunca')); })
         .catch((err: any) => {
@@ -426,7 +429,7 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
     } else {
       setDteIsConfigured(false);
     }
-  }, [planReady, isBasico]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [planReady, isBasico, dteModuleOn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const openTab = (location.state as any)?.openTab as TabType | undefined;

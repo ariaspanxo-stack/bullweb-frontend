@@ -117,7 +117,7 @@ test('F23 #3/#4 avisos: nada tapa ni bloquea Agregar ni Confirmar', async ({ pag
     const btnRect = await agregar.boundingBox();
     const solapa = !!avisoRect && !!btnRect && avisoRect.y < btnRect.y + btnRect.height && avisoRect.y + avisoRect.height > btnRect.y && avisoRect.x < btnRect.x + btnRect.width && avisoRect.x + avisoRect.width > btnRect.x;
     await shot(p, F, `aviso_obligatorio_${w}x${h}`);
-    const m = { caso: `agregar_${w}x${h}`, antes, conAviso, solapa, grupoVisible, barraFlotanteVisible: await p.getByRole('button', { name: /^Ver pedido · / }).isVisible().catch(() => false) };
+    const m = { caso: `agregar_${w}x${h}`, antes, conAviso, solapa, grupoVisible, barraFlotanteVisible: await p.getByRole('button', { name: 'Ver pedido', exact: true }).isVisible().catch(() => false) };
     medidas.push(m);
     expect(conAviso.encima, `${m.caso}: nada tapa Agregar con el aviso ${JSON.stringify(m)}`).toBe(true);
     expect(solapa, `${m.caso}: el aviso no se monta sobre Agregar`).toBe(false);
@@ -131,9 +131,9 @@ test('F23 #3/#4 avisos: nada tapa ni bloquea Agregar ni Confirmar', async ({ pag
     }
     await expect(aviso).toHaveCount(0);
     await agregar.click();
-    await expect(p.getByRole('button', { name: /^Ver pedido · 2 ítems/ })).toBeVisible();
+    await expect(p.getByText(/Ver pedido · 2 ítems/)).toBeVisible();
     // Confirmar: sin metodo, el motivo va arriba y legible; con metodo, el boton recibe el clic
-    await p.getByRole('button', { name: /^Ver pedido · / }).click();
+    await p.getByRole('button', { name: 'Ver pedido', exact: true }).click();
     await p.getByRole('button', { name: /Elegir forma de entrega/ }).click();
     await p.getByRole('button', { name: /Retiro en mostrador/ }).click();
     await p.getByPlaceholder('¿Cómo te llamamos?').fill(`${MARK}F23av-${Date.now().toString(36)}`);

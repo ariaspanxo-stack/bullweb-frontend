@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import { CheckCircle, Clock, MessageCircle, X, XCircle } from 'lucide-react';
 import { useQrOrderStatus, type QrOrderPhase } from '@/hooks/useQrOrderStatus';
 
+const SEGUIMIENTO_TERMINAL: QrOrderPhase[] = ['DELIVERED', 'REJECTED'];
 export const fmtCLP = (n: number) => `$${Math.round(n).toLocaleString('es-CL', { maximumFractionDigits: 0 })}`;
 
 // LOTE-UX1-CARTA (#5): el encabezado del seguimiento sigue el estado del pedido (antes decia "¡Pedido enviado!" siempre).
@@ -282,7 +283,8 @@ interface TrackingProps {
 export function QrOrderTracking({
   orderId, tenantSlug, themeColor, fallbackWhatsapp, fallbackOrderType, fallbackTotal, fallbackCode, tableNumber, className = '', onPhase,
 }: TrackingProps) {
-  const liveStatus = useQrOrderStatus(orderId);
+  // LOTE-UX1-CARTA (#5): sigue consultando en READY hasta DELIVERED o REJECTED (como la barra fija): si no, el encabezado nunca llega a entregado
+  const liveStatus = useQrOrderStatus(orderId, SEGUIMIENTO_TERMINAL);
   const isDelivery = (liveStatus.orderType ?? fallbackOrderType ?? 'pickup') === 'delivery';
   useEffect(() => { onPhase?.(liveStatus.status, isDelivery); }, [liveStatus.status, isDelivery, onPhase]);
   // reloj para el "hace N min" y el aviso de 3 min entre polls

@@ -1,5 +1,5 @@
 // F1: login del panel, login del mesero y token viejo rechazado con "Sesion cerrada" VISIBLE en pantalla (orden del Comandante: falla hasta que el producto lo muestre). Corre en local y sandbox.
-import { test, expect, shot, goto, loginPanel, api, creds } from '../lib/base';
+import { test, expect, shot, goto, loginPanel, api, creds, CAMPO_CORREO } from '../lib/base';
 import type { Page } from '@playwright/test';
 import { assertFlow, SANDBOX_SLUG, assertToken } from '../lib/guard';
 
@@ -36,7 +36,7 @@ test('F1 login panel, login mesero y token viejo da Sesion cerrada', async ({ pa
 
   await test.step('clave mala no entra', async () => {
     await goto(page, '/login');
-    await page.getByPlaceholder('turestaurante@bullwebchile.com').fill(c.cajero.email);
+    await page.getByPlaceholder(CAMPO_CORREO).fill(c.cajero.email);
     await page.getByPlaceholder('••••••••').fill('clave-mala-e2e');
     const resp = page.waitForResponse((r) => r.url().includes('/api/auth/login'));
     await page.getByRole('button', { name: 'Iniciar Sesión' }).click();

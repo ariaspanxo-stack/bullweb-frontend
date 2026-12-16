@@ -71,9 +71,12 @@ export const goto = async (page: Page, path: string) => {
   await page.goto(url, { waitUntil: 'domcontentloaded' });
 };
 
+/** LOTE UX4-ALTA: el campo de correo del login cambio de placeholder (acepta el correo personal). Calza con el build anterior y con el nuevo. */
+export const CAMPO_CORREO = /turestaurante@bullwebchile\.com|tucorreo@ejemplo\.cl/;
+
 export async function loginPanel(page: Page, c: Creds, flow?: string) {
   await goto(page, '/login');
-  await page.getByPlaceholder('turestaurante@bullwebchile.com').fill(c.email);
+  await page.getByPlaceholder(CAMPO_CORREO).fill(c.email);
   await page.getByPlaceholder('••••••••').fill(c.password);
   if (flow) await shot(page, flow, '00_login_formulario');
   await page.getByRole('button', { name: 'Iniciar Sesión' }).click();

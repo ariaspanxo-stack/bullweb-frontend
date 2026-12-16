@@ -3,9 +3,16 @@
 // Caso de la auditoria UX-2: efectivo 10.000 + debito el resto + propina; la red se cae justo despues de que el
 // servidor registra el efectivo. El modal debe bloquear Cobrar, releer la orden y mostrar lo pendiente real.
 import { test, expect, shot, goto, loginPanel, api, creds, pausaApi } from '../lib/base';
-import { assertFlow, MARK, SANDBOX_SLUG } from '../lib/guard';
+import { spawnSync } from 'node:child_process';
+import { assertFlow, loadEnvFile, MARK, SANDBOX_SLUG, SANDBOX_TENANT_ID } from '../lib/guard';
 
 const F = 'F22';
+function psql(sql: string): string {
+  const bin = loadEnvFile().E2E_PG_BIN ?? 'C:/Users/Francisco/bullweb_pgtest/pgsql/bin';
+  const r = spawnSync(`${bin}/psql.exe`, ['-h', '127.0.0.1', '-p', process.env.E2E_PG_PORT ?? '5433', '-U', 'postgres', '-d', 'bullweb_test', '-X', '-A', '-t', '-q', '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`psql rc=${r.status}: ${(r.stderr ?? '').slice(0, 300)}`);
+  return (r.stdout ?? '').trim();
+}
 test.beforeAll(() => assertFlow(F));
 
 const fmt = (n: number) => Math.round(n).toLocaleString('es-CL');
@@ -162,13 +169,14 @@ test('F22 mesero: corte de red en el cobro, revisa la mesa y no cobra dos veces'
   const menu = await (await page.request.get(`/api/public/menu?slug=${SANDBOX_SLUG}`)).json();
   const simple = menu.data.categories.flatMap((x: any) => x.products ?? [])
     .find((p: any) => p.available && !(p.modifierGroups ?? []).length && Number(p.price) >= 1000);
-  const mesas = (await api(page, 'GET', '/tables', token)).data;
-  const lista = (Array.isArray(mesas) ? mesas : mesas?.tables ?? []).filter((t: any) => t.status === 'AVAILABLE' && !t.currentOrderId);
-  let order: any; let mesa: any;
-  for (const t of lista) {
-    const r = await api(page, 'POST', '/pos/orders', token, { type: 'DINE_IN', tableId: t.id, customerName: `${MARK}F22-mesero`, items: [{ productId: simple.id, quantity: 1 }] });
-    if (r.status < 300) { order = r.data; mesa = t; break; }
-  }
+  // Mesa libre en la BD (no solo en la vista derivada de /tables): al cobrar queda AVAILABLE y sin pedido, igual que antes
+  const fila = psql(`SELECT id || '|' || number FROM tables WHERE "tenantId"::text = '${SANDBOX_TENANT_ID}' AND status = 'AVAILABLE' AND "deletedAt" IS NULL AND "currentOrderId" IS NULL
+    AND NOT EXISTS (SELECT 1 FROM orders o WHERE o."tableId" = tables.id AND o.status::text IN ('PENDING', 'PREPARING', 'READY', 'DELIVERED')) ORDER BY number LIMIT 1`);
+  expect(fila, 'mesa libre en la BD').toBeTruthy();
+  const mesa = { id: fila.split('|')[0], number: fila.split('|')[1] };
+  let order: any;
+  const r = await api(page, 'POST', '/pos/orders', token, { type: 'DINE_IN', tableId: mesa.id, customerName: `${MARK}F22-mesero`, items: [{ productId: simple.id, quantity: 1 }] });
+  if (r.status < 300) order = r.data;
   expect(order, 'pedido de mesa creado por API').toBeTruthy();
 
   await test.step('mesero entra con PIN y abre el cobro de la mesa', async () => {
@@ -178,7 +186,8 @@ test('F22 mesero: corte de red en el cobro, revisa la mesa y no cobra dos veces'
     await expect(page.getByText('Ingresa tu PIN')).toBeVisible({ timeout: 90000 });
     for (const d of c.mesero.pin) await page.getByRole('button', { name: d, exact: true }).click();
     await page.waitForURL((u) => u.pathname === '/mesero', { timeout: 90000 });
-    await page.getByRole('button').filter({ hasText: new RegExp(`^\\D*${mesa.number}\\b`) }).first().click();
+    await shot(page, F, '06a_mesero_mesas');
+    await page.getByRole('button').filter({ hasText: new RegExp(`^\\s*${mesa.number}(?!\\d)\\s*Ocupada`) }).first().click();
     await page.getByRole('button', { name: /Más/ }).click();
     await page.getByRole('button', { name: /Cobrar mesa/ }).click();
     const ef = page.getByRole('button', { name: /Efectivo/ });

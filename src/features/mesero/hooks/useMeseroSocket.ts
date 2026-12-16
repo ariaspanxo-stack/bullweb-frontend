@@ -69,9 +69,9 @@ export function useMeseroSocket(events: MeseroSocketEvents) {
       transports:          ['websocket', 'polling'],
       reconnection:        true,
       // LOTE UX3 (#2): reintentos sin tope (antes 5: tras ~20 s sin red el telefono quedaba sin tiempo real hasta recargar)
-      reconnectionAttempts: Infinity,
+      reconnectionAttempts: 30, // LOTE UX3 (F1): tope; onBack (online / primer plano) reconecta de nuevo
       reconnectionDelay:   1000,
-      reconnectionDelayMax: 5000,
+      reconnectionDelayMax: 10000,
     });
 
     socketRef.current = socket;

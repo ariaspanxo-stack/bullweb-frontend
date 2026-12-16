@@ -11,18 +11,23 @@ import api from '@/services/api'; // LOTE 323 (B4-14)
 // LOTE 323 (B4-14): los llamados se confirman en el servidor. En la app mesero (token de mesero) se usan las rutas
 // /waiter/table-requests; en el panel, /pos/table-requests. Al atender en un equipo, desaparece de todos.
 const isWaiterApp = () => window.location.pathname.startsWith('/mesero') && !!localStorage.getItem('waiterToken');
-async function trFetch(method: 'GET' | 'POST', path: string): Promise<any> {
+// LOTE UX3 (F1): token de la sesion actual (mesero o panel). Sin token el hook no conecta ni pide llamados.
+const tokenActual = () => (isWaiterApp() ? localStorage.getItem('waiterToken') : localStorage.getItem('bullweb_token'));
+async function trFetch(method: 'GET' | 'POST', path: string, signal?: AbortSignal): Promise<any> {
+  if (!tokenActual() || signal?.aborted) return null;
   if (isWaiterApp()) {
     const base = (import.meta.env.VITE_API_URL as string | undefined) ?? '/api';
     const tenant = localStorage.getItem('waiterTenant') ?? '';
     const r = await fetch(`${base}/waiter${path}`, {
       method,
+      signal,
       headers: { Authorization: `Bearer ${localStorage.getItem('waiterToken') ?? ''}`, ...(tenant ? { 'x-tenant-slug': tenant } : {}) },
     });
     const j = await r.json().catch(() => null);
     return j?.data ?? null;
   }
   const r: any = method === 'GET' ? await api.get(`/pos${path}`) : await api.post(`/pos${path}`);
+  if (signal?.aborted) return null; // LOTE UX3 (F1): la sesion se cerro mientras volaba: se descarta
   return r?.data ?? null;
 }
 
@@ -53,6 +58,7 @@ export function useTableRequestAlerts() {
   const [pendingRequests, setPendingRequests] = useState<TableRequest[]>([]);
   const socketRef = useRef<Socket | null>(null);
   const alertIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const abortRef = useRef<AbortController | null>(null); // LOTE UX3 (F1): cancela las peticiones del hook al cerrar sesion
 
   // ── Repetir sonido cada 15 s mientras haya solicitudes pendientes ──
   useEffect(() => {
@@ -74,6 +80,9 @@ export function useTableRequestAlerts() {
 
   // ── Socket connection ──────────────────────────────────────────
   useEffect(() => {
+    if (!tokenActual()) return; // LOTE UX3 (F1): sin sesion no se conecta
+    const ac = new AbortController();
+    abortRef.current = ac;
     const apiUrl = (import.meta.env.VITE_API_URL as string | undefined)
       ?.replace('/api', '') ?? window.location.origin;
 
@@ -82,15 +91,17 @@ export function useTableRequestAlerts() {
       auth:                 contextSocketAuth, // TAREA 281: handshake autenticado
       transports:           ['websocket', 'polling'],
       reconnection:         true,
-      // LOTE UX3 (#2): reintentos sin tope (antes 10: tras un corte largo el socket no volvia nunca)
-      reconnectionAttempts: Infinity,
+      // LOTE UX3 (F1): espera creciente de 1 s a 10 s con tope de 30 intentos (unos 5 min); al volver la red o la app
+      // a primer plano (onBack) se reconecta de nuevo, asi que un corte largo tambien se recupera
+      reconnectionAttempts: 30,
       reconnectionDelay:    1000,
-      reconnectionDelayMax: 5000,
+      reconnectionDelayMax: 10000,
     });
 
     socketRef.current = socket;
 
     socket.on('connect', () => {
+      if (!tokenActual()) { socket.disconnect(); return; } // LOTE UX3 (F1): sesion cerrada entretanto
       const tid = getTenantId();
       if (tid) {
         socket.emit('joinTenantRoom', { tenantId: tid, room: 'mesero' });
@@ -101,12 +112,15 @@ export function useTableRequestAlerts() {
 
     // LOTE UX3 (#2): al volver la red o la app a primer plano, reconecta al tiro y pide los pendientes
     const onBack = () => {
-      if (document.visibilityState === 'hidden') return;
+      if (document.visibilityState === 'hidden' || ac.signal.aborted || !tokenActual()) return;
       if (!socket.connected) socket.connect();
       loadPendingRef.current();
     };
     window.addEventListener('online', onBack);
     document.addEventListener('visibilitychange', onBack);
+    // LOTE UX3 (F1): al cerrar sesion (authStore.logout emite bw:logout) se corta el socket y lo que este en vuelo
+    const onLogout = () => { ac.abort(); socket.disconnect(); };
+    window.addEventListener('bw:logout', onLogout);
 
     // ── Escuchar evento table_request del backend ──
     // LOTE 323 (B4-14): otro equipo atendio el llamado -> se quita aqui tambien
@@ -139,6 +153,9 @@ export function useTableRequestAlerts() {
     return () => {
       window.removeEventListener('online', onBack);
       document.removeEventListener('visibilitychange', onBack);
+      window.removeEventListener('bw:logout', onLogout);
+      ac.abort();
+      if (abortRef.current === ac) abortRef.current = null;
       const tid = getTenantId();
       if (tid) {
         socket.emit('leaveTenantRoom', { tenantId: tid, room: 'mesero' });
@@ -151,8 +168,10 @@ export function useTableRequestAlerts() {
   // LOTE 323 (B4-14): al abrir, los llamados sin atender de las ultimas 2 h (un equipo que se conecta tarde los ve)
   // LOTE UX3 (#2): la misma carga corre en cada (re)conexion, al volver la red y al volver a primer plano
   const loadPending = useCallback(() => {
-    trFetch('GET', '/table-requests').then((rows: any[] | null) => {
-      if (!Array.isArray(rows) || !rows.length) return;
+    const signal = abortRef.current?.signal; // LOTE UX3 (F1): sin conexion viva del hook no se pide nada
+    if (!signal || signal.aborted) return;
+    trFetch('GET', '/table-requests', signal).then((rows: any[] | null) => {
+      if (signal.aborted || !Array.isArray(rows) || !rows.length) return;
       setPendingRequests(prev => {
         // LOTE UX3 (#2): un llamado que llego por socket sin requestId se reemplaza por el del servidor (sin duplicar)
         const pending = rows.filter(r => r?.requestId);

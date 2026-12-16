@@ -56,7 +56,8 @@ test('F23 mesa: modificadores en cocina y cobro, Cobrar como CTA y Todo con un m
   const mods = elegirMods(conMods);
   const opcion = mods[0].option;
   const fila = psql(`SELECT id || '|' || number || '|' || COALESCE((SELECT s.name FROM sections s WHERE s.id = tables."sectionId"), '') FROM tables WHERE "tenantId"::text = '${SANDBOX_TENANT_ID}' AND status = 'AVAILABLE' AND active AND "deletedAt" IS NULL AND "currentOrderId" IS NULL
-    AND NOT EXISTS (SELECT 1 FROM orders o WHERE o."tableId" = tables.id AND o.status::text IN ('PENDING', 'PREPARING', 'READY', 'DELIVERED', 'IN_PROGRESS')) ORDER BY number LIMIT 1`);
+    AND NOT EXISTS (SELECT 1 FROM orders o WHERE o."tableId" = tables.id AND o.status::text IN ('PENDING', 'PREPARING', 'READY', 'DELIVERED', 'IN_PROGRESS'))
+    AND (SELECT count(*) FROM tables t2 WHERE t2."tenantId" = tables."tenantId" AND t2.number = tables.number AND t2."deletedAt" IS NULL) = 1 ORDER BY number LIMIT 1`);
   expect(fila, 'mesa libre en la BD').toBeTruthy();
   const [mesaId, mesaNum, mesaSec] = fila.split('|');
 

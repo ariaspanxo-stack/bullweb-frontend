@@ -7,6 +7,7 @@ import { useQrOrderStatus, type QrOrderPhase } from '../hooks/useQrOrderStatus';
 import { isCashMethodName, aaSafeColor, titleCaseName, isExtrasCategoryName } from '../lib/cartaUi'; // HOTFIX 304 / 308
 import { AddressAutocomplete, type AddressPlacesConfig } from '../components/delivery/AddressAutocomplete'; // LOTE 333
 import { textoCotizacion } from '../services/deliveryZonesService'; // LOTE 333 (solo el texto; la carta no usa el cliente api del panel)
+import { FotoCarta, type ImageVariants } from '../components/carta/FotoCarta'; // LOTE-UX1-IMG
 import { ShoppingBag, Search, ChevronLeft, ChevronRight, ChevronDown, Clock, ShoppingCart, Plus, Minus, Trash2, X, CheckCircle, MapPin, Phone, Mail, Instagram, Facebook, Globe, MessageCircle } from 'lucide-react';
 
 const fmtCLP = (n: number) => `$${Math.round(n).toLocaleString('es-CL', { maximumFractionDigits: 0 })}`;
@@ -42,6 +43,7 @@ interface Product {
   description: string | null;
   price: number;
   image: string | null;
+  imageVariants?: ImageVariants; // LOTE-UX1-IMG: opcional (LOTE-IMG-1); sin él se usa image
   emoji?: string | null;
   available?: boolean;
   soldOut?: boolean; // HOTFIX 305 (B6-04): agotado por stock controlado
@@ -61,6 +63,8 @@ interface CartaSettings {
   restaurantName:   string;
   logo:             string | null;
   bannerUrl:        string | null;
+  logoVariants?:    ImageVariants; // LOTE-UX1-IMG: opcionales (LOTE-IMG-1)
+  bannerVariants?:  ImageVariants;
   themeColor:       string;
   tagline:          string | null;
   hideUnavailable?: boolean;
@@ -308,6 +312,14 @@ function SkeletonTabs() {
 // HOTFIX 308 — pestaña y ancla de la fila "Los más pedidos"
 const TOP_TAB_ID = '__top__';
 
+// LOTE-UX1-IMG — ancho en pantalla de la foto de la tarjeta (para sizes), según la grilla real:
+// columna izquierda 100 % hasta lg, 65 % en lg y 70 % en xl; 1 columna, 2 desde sm y 3 desde xl; p-4 / md:p-6.
+const SIZES_GRILLA = '(min-width: 1280px) 23vw, (min-width: 1024px) 32vw, (min-width: 640px) 50vw, calc(100vw - 32px)';
+// fila "Los más pedidos": 78 % en móvil, 300 px desde sm y la grilla desde md
+const SIZES_FILA_TOP = '(min-width: 1280px) 23vw, (min-width: 1024px) 32vw, (min-width: 768px) 50vw, (min-width: 640px) 300px, 78vw';
+// cuántas fotos se cargan sin diferir al abrir (las primeras visibles a 390 px)
+const FOTOS_PRIORITARIAS = 2;
+
 // ── ProductCard component ───────────────────────────────────────
 function ProductCard({
   product,
@@ -318,6 +330,8 @@ function ProductCard({
   onClick,
   isBusinessOpen = true,
   index = 0,
+  sizes = SIZES_GRILLA,
+  prioritaria = false,
 }: {
   product:         Product;
   quantity:        number;
@@ -327,6 +341,8 @@ function ProductCard({
   onClick?:        () => void;
   isBusinessOpen?: boolean | null;
   index?:          number;
+  sizes?:          string;  // LOTE-UX1-IMG: ancho en pantalla de la foto según dónde va la tarjeta
+  prioritaria?:    boolean; // LOTE-UX1-IMG: primeras fotos visibles, sin carga diferida
 }) {
   // HOTFIX 308 — tarjeta según la foto: con foto, tarjeta grande (foto arriba); sin foto, una sola fila
   // (nombre, descripción, etiquetas y precio a la izquierda; botón a la derecha), sin placeholder.
@@ -437,12 +453,16 @@ function ProductCard({
   return (
     <div onClick={handleClick} className={shellClass} style={shellStyle}>
       <div className="relative w-full aspect-[16/10] xl:aspect-[2/1] bg-gray-100">
-        <img
+        <FotoCarta
           src={product.image!}
+          variants={product.imageVariants}
+          sizes={sizes}
           alt={name}
+          width={640}
+          height={400}
+          prioritaria={prioritaria}
           className={`w-full h-full object-cover ${!isAvailable ? 'grayscale opacity-60' : ''}`}
-          loading="lazy"
-          onError={() => setImgFailed(true)}
+          onFail={() => setImgFailed(true)}
         />
         {!isAvailable && (
           <div className="absolute inset-0 flex items-center justify-center bg-black/30">
@@ -674,6 +694,8 @@ function CartaHero({
   nextChange,
   tableNumber,
   bannerUrl,
+  logoVariants,
+  bannerVariants,
 }: {
   name:        string;
   tagline:     string | null;
@@ -683,8 +705,14 @@ function CartaHero({
   nextChange:  string;
   tableNumber: string | null;
   bannerUrl?:  string | null;
+  logoVariants?:   ImageVariants; // LOTE-UX1-IMG
+  bannerVariants?: ImageVariants;
 }) {
   const [logoError, setLogoError] = useState(false);
+  // LOTE-UX1-IMG: el banner pasa de background-image a <img> object-cover (mismo encuadre: cover + centro) para usar srcset.
+  // Si el original del banner también falla, el bloque queda como quedaba antes con una URL rota (sin foto).
+  const [bannerError, setBannerError] = useState(false);
+  const banner = bannerUrl?.trim() || null;
   // Hotfix #197 — nombre limpio del sufijo técnico (strip frontal; raíz → #199)
   const cleanName   = stripTechSuffix(name);
   const displayName = cleanName || name;
@@ -735,14 +763,24 @@ function CartaHero({
           position: 'relative',
           overflow: 'hidden',
           backgroundImage: bannerUrl
-            ? `url(${bannerUrl.trim()})`
+            ? undefined
             : `linear-gradient(135deg, ${themeColor}dd 0%, ${darkenColor(themeColor, 30)} 100%)`,
-          backgroundSize: bannerUrl ? 'cover' : undefined,
-          backgroundPosition: bannerUrl ? 'center' : undefined,
-          backgroundRepeat: bannerUrl ? 'no-repeat' : undefined,
         }}
         className="h-[40vh] min-h-[220px] md:h-[360px]" /* HOTFIX 308: portada 40 % del alto en móvil */
       >
+        {banner && !bannerError && (
+          <FotoCarta
+            src={banner}
+            variants={bannerVariants}
+            sizes="100vw"
+            alt=""
+            width={1080}
+            height={608}
+            prioritaria
+            className="absolute inset-0 w-full h-full object-cover object-center"
+            onFail={() => setBannerError(true)}
+          />
+        )}
         {/* Overlay degradado 2 stops cuando hay banner — legibilidad garantizada (Amend #197: recalibrado a la nueva altura, zona oscura baja antes) */}
         {bannerUrl && <div className="absolute inset-0" style={{ background: `linear-gradient(180deg, transparent 0%, ${themeColor}22 42%, #09090b 96%)` }} />}
         <div style={{
@@ -767,7 +805,7 @@ function CartaHero({
         )}
         <div className="flex items-center gap-4">
         {logo && !logoError
-          ? <img src={logo} alt={name} className="w-20 h-20 rounded-full object-contain shrink-0 shadow-xl" style={{ backgroundColor: '#18181b', border: '3px solid #ffffff', boxShadow: `0 0 0 2px ${themeColor}, 0 8px 24px rgba(0,0,0,0.35)` }} onError={() => setLogoError(true)} />
+          ? <FotoCarta src={logo} variants={logoVariants} sizes="80px" alt={name} width={80} height={80} prioritaria className="w-20 h-20 rounded-full object-contain shrink-0 shadow-xl" style={{ backgroundColor: '#18181b', border: '3px solid #ffffff', boxShadow: `0 0 0 2px ${themeColor}, 0 8px 24px rgba(0,0,0,0.35)` }} onFail={() => setLogoError(true)} />
           : <div
               className="w-20 h-20 rounded-full flex items-center justify-center shrink-0 font-black text-white text-2xl shadow-xl"
               style={{ background: `linear-gradient(135deg, ${themeColor}, ${darkenColor(themeColor, 40)})`, border: '3px solid #ffffff', boxShadow: `0 0 0 2px ${themeColor}, 0 8px 24px rgba(0,0,0,0.35)` }}
@@ -1883,7 +1921,7 @@ function CartSheet({
           <div key={item.product.id} className="flex items-center gap-3 py-2">
             <div className="w-10 h-10 rounded-lg bg-gray-800 shrink-0 flex items-center justify-center overflow-hidden">
               {item.product.image
-                ? <img src={item.product.image} alt="" className="w-full h-full object-cover" />
+                ? <FotoCarta src={item.product.image} variants={item.product.imageVariants} sizes="40px" alt="" width={40} height={40} className="w-full h-full object-cover" />
                 : <span className="text-xl">{item.product.emoji ?? '🍽️'}</span>
               }
             </div>
@@ -2298,6 +2336,11 @@ export default function CartaDigital() {
     return base;
   }, [orderedCategories, search, activeTag, hideUnavailable]);
   const showTopRow = topProducts.length > 0 && !search.trim() && !activeTag;
+  // LOTE-UX1-IMG: las primeras fotos visibles al abrir (fila "Los más pedidos" o la primera categoría) no se difieren
+  const fotosPrioritarias = useMemo(() => {
+    const orden = showTopRow ? topProducts : filtered.flatMap(c => c.products);
+    return new Set(orden.filter(p => !!p.image).slice(0, FOTOS_PRIORITARIAS).map(p => p.id));
+  }, [showTopRow, topProducts, filtered]);
 
   const filteredCount = filtered.reduce((s, c) => s + c.products.length, 0);
 
@@ -2404,6 +2447,8 @@ export default function CartaDigital() {
         nextChange={nextChange}
         tableNumber={mesaNumber}
         bannerUrl={cartaSettings?.bannerUrl ?? null}
+        logoVariants={cartaSettings?.logoVariants}
+        bannerVariants={cartaSettings?.bannerVariants}
       />
 
       {/* ── Barra de información de contacto (chips) — HOTFIX 308: desde md; en móvil va en el acordeón "Info y horarios" ── */}
@@ -2650,6 +2695,8 @@ export default function CartaDigital() {
                     themeColor={themeColor}
                     isBusinessOpen={canOrder ? isOpen : false}
                     index={idx}
+                    sizes={SIZES_FILA_TOP}
+                    prioritaria={fotosPrioritarias.has(product.id)}
                     onAdd={() => (needsSelector(product) ? setSelected(product) : addToCart(product))}
                     onRemove={() => updateCartItem(product.id, -1)}
                     onClick={() => setSelected(product)}
@@ -2677,6 +2724,7 @@ export default function CartaDigital() {
                   themeColor={themeColor}
                   isBusinessOpen={canOrder ? isOpen : false}
                   index={idx}
+                  prioritaria={!showTopRow && fotosPrioritarias.has(product.id)}
                   onAdd={() => (needsSelector(product) ? setSelected(product) : addToCart(product))}
                   onRemove={() => updateCartItem(product.id, -1)}
                   onClick={() => setSelected(product)}
@@ -2744,7 +2792,7 @@ export default function CartaDigital() {
                 <div key={`${item.product.id}-${idx}`} className={`flex items-center gap-3 py-3 rounded-xl px-2 -mx-2 transition-colors hover:bg-gray-50 ${idx < cart.length - 1 ? 'border-b border-gray-100' : ''}`}>
                   <div className="w-10 h-10 rounded-lg bg-gray-100 shrink-0 flex items-center justify-center overflow-hidden">
                     {item.product.image
-                      ? <img src={item.product.image} alt="" className="w-full h-full object-cover" />
+                      ? <FotoCarta src={item.product.image} variants={item.product.imageVariants} sizes="40px" alt="" width={40} height={40} className="w-full h-full object-cover" />
                       : <span className="text-lg">{item.product.emoji ?? '🍽️'}</span>
                     }
                   </div>
@@ -2988,11 +3036,16 @@ export default function CartaDigital() {
               {/* ── Cabecera: Imagen o Emoji ── */}
               <div className="relative">
                 {selected.image ? (
-                  <img
+                  <FotoCarta
+                    key={selected.id}
                     src={selected.image}
+                    variants={selected.imageVariants}
+                    sizes="(min-width: 768px) 512px, 100vw"
                     alt={selected.name}
+                    width={640}
+                    height={256}
                     className="w-full h-64 object-cover rounded-b-2xl"
-                    onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                    onFail={el => { el.style.display = 'none'; }}
                   />
                 ) : (
                   <div className="w-full h-64 bg-gray-50 flex items-center justify-center text-8xl rounded-b-2xl">

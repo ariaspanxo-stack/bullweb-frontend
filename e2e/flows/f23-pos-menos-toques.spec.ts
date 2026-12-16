@@ -56,7 +56,7 @@ test('F23 mesa: modificadores en cocina y cobro, Cobrar como CTA y Todo con un m
   const mods = elegirMods(conMods);
   const opcion = mods[0].option;
   const fila = psql(`SELECT id || '|' || number || '|' || COALESCE((SELECT s.name FROM sections s WHERE s.id = tables."sectionId"), '') FROM tables WHERE "tenantId"::text = '${SANDBOX_TENANT_ID}' AND status = 'AVAILABLE' AND active AND "deletedAt" IS NULL AND "currentOrderId" IS NULL
-    AND NOT EXISTS (SELECT 1 FROM orders o WHERE o."tableId" = tables.id AND o.status::text IN ('PENDING', 'PREPARING', 'READY', 'DELIVERED')) ORDER BY number LIMIT 1`);
+    AND NOT EXISTS (SELECT 1 FROM orders o WHERE o."tableId" = tables.id AND o.status::text IN ('PENDING', 'PREPARING', 'READY', 'DELIVERED', 'IN_PROGRESS')) ORDER BY number LIMIT 1`);
   expect(fila, 'mesa libre en la BD').toBeTruthy();
   const [mesaId, mesaNum, mesaSec] = fila.split('|');
 
@@ -113,7 +113,11 @@ test('F23 mesa: modificadores en cocina y cobro, Cobrar como CTA y Todo con un m
 test('F23 aviso QR con modificadores', async ({ page }) => {
   const c = creds();
   await loginPanel(page, c.admin);
+  // el aviso QR solo escucha el socket (no relee pendientes al conectar): publicar recien con la sala unida
+  let unido = false;
+  page.on('websocket', (ws) => ws.on('framesent', (f) => { if (String(f.payload).includes('joinTenantRoom')) unido = true; }));
   await goto(page, '/restaurant');
+  await expect.poll(() => unido, { timeout: 30000 }).toBe(true);
   await pausaApi();
   const menu = await (await page.request.get(`/api/public/menu?slug=${SANDBOX_SLUG}`)).json();
   const prods = menu.data.categories.flatMap((x: any) => x.products ?? []);

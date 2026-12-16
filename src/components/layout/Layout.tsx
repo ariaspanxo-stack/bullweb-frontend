@@ -15,7 +15,7 @@ import PaymentRequiredOverlay from '@/components/PaymentRequiredOverlay';
 import GraceBanner from '@/components/GraceBanner'; // TAREA 332
 import CrispChat from '@/components/CrispChat';
 import { toast } from 'react-hot-toast';
-import api from '@/services/api';
+import { cargarCuentaQrUnaVez } from '@/lib/qrOnlineCount'; // LOTE UX2-QR
 import { useAuthStore } from '@/store/authStore';
 
 // ============================================================================
@@ -111,9 +111,9 @@ export default function Layout() {
 
   // Banner al cargar: si hay pedidos QR sin atender mostrar toast rojo
   useEffect(() => {
-    api.get('/qr-orders/online/count')
-      .then(r => {
-        const count = r.data?.count ?? 0;
+    // LOTE UX2-QR: la misma peticion que el badge del menu (una por carga del panel)
+    cargarCuentaQrUnaVez()
+      .then(count => {
         if (count > 0) {
           toast(
             `🔔 Tienes ${count} pedido${count > 1 ? 's' : ''} QR sin atender`,

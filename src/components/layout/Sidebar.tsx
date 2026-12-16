@@ -2,7 +2,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { useAuthStore } from '@/store/authStore';
 import { useStockAlerts } from '@/hooks/useStockAlerts';
-import api from '@/services/api';
+import { cargarCuentaQrUnaVez, cuentaQrActual, suscribirCuentaQr } from '@/lib/qrOnlineCount'; // LOTE UX2-QR
 import {
   Receipt,
   UtensilsCrossed,
@@ -293,16 +293,13 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const isSuperAdmin = useIsSuperAdmin();
 
   // ── Badge contador pedidos QR pendientes ─────────────────────────────────
-  const [pendingQrCount, setPendingQrCount] = useState(0);
+  // LOTE UX2-QR: sin sondeo cada 30 s: una peticion por carga del panel y despues la actualiza el aviso QR por socket
+  const [pendingQrCount, setPendingQrCount] = useState(cuentaQrActual);
   useEffect(() => {
-    const fetchCount = () => {
-      api.get('/qr-orders/online/count')
-        .then(r => setPendingQrCount(r.data?.count ?? 0))
-        .catch(() => {});
-    };
-    fetchCount();
-    const interval = setInterval(fetchCount, 30_000);
-    return () => clearInterval(interval);
+    const quitar = suscribirCuentaQr(setPendingQrCount);
+    setPendingQrCount(cuentaQrActual());
+    void cargarCuentaQrUnaVez();
+    return quitar;
   }, []);
 
   const isAdminSection = location.pathname.startsWith('/admin');

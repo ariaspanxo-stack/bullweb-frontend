@@ -3,7 +3,7 @@
 // lo que guarda el pedido y la orden, lo que se manda a Mercado Pago, lo que muestran el panel, el recibo y el seguimiento.
 // E22_ESPERA=fix exige ademas el desglose Productos / Envio / Total en la carta; sin la variable solo diagnostica.
 import { test, expect, shot, goto, loginPanel, api, creds, guardContext } from '../lib/base';
-import { assertFlow, currentEnv, MARK, SANDBOX_SLUG, SANDBOX_TENANT_ID, loadEnvFile } from '../lib/guard';
+import { assertFlow, currentEnv, puerto, MARK, SANDBOX_SLUG, SANDBOX_TENANT_ID, loadEnvFile } from '../lib/guard';
 import type { Page } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -17,7 +17,7 @@ const pesos = (s: string | null | undefined) => { const m = String(s ?? '').matc
 
 function sql(q: string): string[] {
   const env = loadEnvFile();
-  const r = spawnSync(`${env.E2E_PG_BIN}/psql.exe`, ['-h', '127.0.0.1', '-p', '5433', '-U', 'postgres', '-d', 'bullweb_test', '-X', '-A', '-t', '-q', '-F', '|', '-v', 'ON_ERROR_STOP=1', '-c', q], { encoding: 'utf8' });
+  const r = spawnSync(`${env.E2E_PG_BIN}/psql.exe`, ['-h', '127.0.0.1', '-p', String(puerto(5433)), '-U', 'postgres', '-d', 'bullweb_test', '-X', '-A', '-t', '-q', '-F', '|', '-v', 'ON_ERROR_STOP=1', '-c', q], { encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`psql: ${r.stderr}`);
   return r.stdout.split(/\r?\n/).filter(Boolean);
 }
@@ -117,7 +117,7 @@ test('F22 total de delivery con envio: carta, pedido, Mercado Pago, panel, recib
         const pj = await pay.json();
         const url = String(pj.data?.checkoutUrl ?? '');
         const simId = url.split('/checkout/')[1];
-        const simOrder = simId ? await (await page.request.get(`http://127.0.0.1:4399/_sim/orders/${simId}`)).json().catch(() => null) : null;
+        const simOrder = simId ? await (await page.request.get(`http://127.0.0.1:${puerto(4399)}/_sim/orders/${simId}`)).json().catch(() => null) : null;
         mp = { monto_intento: pj.data?.amount ?? null, sim_total: simOrder?.total_amount ?? null, sim_items: (simOrder?.items ?? []).map((i: any) => `${i.title}=${i.unit_price}`).join(' + ') };
         const pop = await movil.newPage();
         await pop.goto(url);

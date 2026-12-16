@@ -2,11 +2,12 @@
 import { defineConfig, mergeConfig, type ConfigEnv, type UserConfig } from 'vite';
 import base from '../vite.config';
 
-const target = 'http://127.0.0.1:4299';
+const OFF = Number(process.env.E2E_OFFSET || 0); // LOTE-UX1-CARTA: montaje propio en otros puertos
+const target = `http://127.0.0.1:${4299 + OFF}`;
 export default defineConfig((env: ConfigEnv) => mergeConfig((base as (e: ConfigEnv) => UserConfig)(env), {
   build: { outDir: 'e2e/.dist', emptyOutDir: true },
   preview: {
-    host: '127.0.0.1', port: 5175, strictPort: true,
+    host: '127.0.0.1', port: 5175 + OFF, strictPort: true,
     proxy: { '/api': target, '/uploads': target, '/socket.io': { target, ws: true } },
   },
 }));

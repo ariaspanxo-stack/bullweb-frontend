@@ -138,3 +138,82 @@ test('F22 corte de red en el cobro: revisa lo registrado y el reintento no dupli
     await shot(page, F, '05_pagado_sin_duplicados');
   });
 });
+
+// App mesero: el cobro llega al servidor y la respuesta se pierde. La pantalla bloquea Cobrar, relee la mesa y,
+// al volver la red, informa que el cobro si quedo registrado. En la BD queda un solo pago.
+test('F22 mesero: corte de red en el cobro, revisa la mesa y no cobra dos veces', async ({ page }) => {
+  const c = creds();
+  const token = await loginPanel(page, c.admin);
+
+  await test.step('turno abierto (el mesero no abre turno)', async () => {
+    await goto(page, '/restaurant');
+    await page.getByRole('button', { name: 'Mostrador' }).click();
+    const abrir = page.getByRole('button', { name: 'Abrir', exact: true });
+    await expect(abrir.or(page.getByText('Turno abierto', { exact: true })).first()).toBeVisible();
+    if (await abrir.isVisible()) {
+      await abrir.click();
+      await page.getByPlaceholder('0', { exact: true }).fill('10000');
+      await page.getByRole('button', { name: 'Abrir turno' }).click();
+    }
+    await expect(page.getByText('Turno abierto', { exact: true })).toBeVisible();
+  });
+
+  await pausaApi();
+  const menu = await (await page.request.get(`/api/public/menu?slug=${SANDBOX_SLUG}`)).json();
+  const simple = menu.data.categories.flatMap((x: any) => x.products ?? [])
+    .find((p: any) => p.available && !(p.modifierGroups ?? []).length && Number(p.price) >= 1000);
+  const mesas = (await api(page, 'GET', '/tables', token)).data;
+  const lista = (Array.isArray(mesas) ? mesas : mesas?.tables ?? []).filter((t: any) => t.status === 'AVAILABLE' && !t.currentOrderId);
+  let order: any; let mesa: any;
+  for (const t of lista) {
+    const r = await api(page, 'POST', '/pos/orders', token, { type: 'DINE_IN', tableId: t.id, customerName: `${MARK}F22-mesero`, items: [{ productId: simple.id, quantity: 1 }] });
+    if (r.status < 300) { order = r.data; mesa = t; break; }
+  }
+  expect(order, 'pedido de mesa creado por API').toBeTruthy();
+
+  await test.step('mesero entra con PIN y abre el cobro de la mesa', async () => {
+    await page.context().clearCookies();
+    await goto(page, `/mesero/login?tenant=${SANDBOX_SLUG}`);
+    await page.getByRole('button', { name: c.mesero.name }).click();
+    await expect(page.getByText('Ingresa tu PIN')).toBeVisible({ timeout: 90000 });
+    for (const d of c.mesero.pin) await page.getByRole('button', { name: d, exact: true }).click();
+    await page.waitForURL((u) => u.pathname === '/mesero', { timeout: 90000 });
+    await page.getByRole('button').filter({ hasText: new RegExp(`^\\D*${mesa.number}\\b`) }).first().click();
+    await page.getByRole('button', { name: /Más/ }).click();
+    await page.getByRole('button', { name: /Cobrar mesa/ }).click();
+    const ef = page.getByRole('button', { name: /Efectivo/ });
+    if (await ef.first().isVisible().catch(() => false)) await ef.first().click();
+    await shot(page, F, '06_mesero_cobro');
+  });
+
+  let llego = 0;
+  await test.step('corte: el cobro se registra y la respuesta se pierde', async () => {
+    await page.route('**/api/waiter/orders/*/charge', async (route) => {
+      if (!llego) {
+        const resp = await route.fetch();
+        llego = resp.status();
+        await page.context().setOffline(true);
+        return route.abort('internetdisconnected');
+      }
+      return route.fallback();
+    });
+    await page.getByRole('button', { name: /Cobrar \$/ }).click();
+    await expect(page.getByTestId('cobro-revision').first()).toBeVisible({ timeout: 30000 });
+    await expect(page.getByText(/Sin conexión|Se perdió la conexión/).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /Cobrar \$/ })).toBeDisabled();
+    expect(llego, 'el cobro llego al servidor').toBe(200);
+    await shot(page, F, '07_mesero_sin_conexion');
+  });
+
+  await test.step('vuelve la red: la revision dice que la mesa ya esta pagada; un solo pago en la BD', async () => {
+    await page.context().setOffline(false);
+    const revisar = page.getByRole('button', { name: 'Revisar de nuevo' });
+    if (await revisar.isVisible().catch(() => false)) await revisar.click();
+    await expect(page.getByText('El cobro sí quedó registrado. La mesa ya está pagada.')).toBeVisible({ timeout: 30000 });
+    await shot(page, F, '08_mesero_cobro_registrado');
+    const o = (await api(page, 'GET', `/pos/orders/${order.id}`, token)).data;
+    expect(o.status).toBe('PAID');
+    expect(o.payments.filter((p: any) => !p.isTip).length, 'un solo pago').toBe(1);
+    await page.getByRole('button', { name: 'Listo' }).click();
+  });
+});

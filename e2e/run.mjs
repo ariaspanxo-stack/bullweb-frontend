@@ -16,6 +16,9 @@ const RUN = resolve(here, '.run');
 const PG_PORT = process.env.E2E_PG_PORT ?? '5433';
 const BE_PORT = process.env.E2E_BACKEND_PORT ?? '4299';
 const FE_PORT = process.env.E2E_FRONT_PORT ?? '5175';
+// Con puertos propios los procesos se lanzan sin los nombres que busca el detener() del montaje compartido (mata por linea de comando)
+const PROPIO = FE_PORT !== '5175';
+const simArgs = (file) => (PROPIO ? ['-e', 'require(process.env.E2E_SIM_FILE)'] : [file]);
 mkdirSync(RUN, { recursive: true });
 
 const [, , env, ...flags] = process.argv;
@@ -114,23 +117,23 @@ async function subirBackend() {
   const vars = Object.fromEntries(readFileSync(resolve(work, '.env.test'), 'utf8').split(/\r?\n/).map((l) => l.match(/^([A-Z_]+)=(.*)$/)).filter(Boolean).map((m) => [m[1], m[2]]));
   // LOTE 314: rama con envio por tramos -> Google simulado local (nada sale a internet); el montaje lo detiene al bajar
   if (vars.GOOGLE_MAPS_API_BASE && existsSync(resolve(WS, '_deploy', '_314_google_simulado.js'))) {
-    const g = spawn(process.execPath, [resolve(WS, '_deploy', '_314_google_simulado.js')], { env: { ...process.env, GSIM_PORT: process.env.E2E_GSIM_PORT ?? '4397' }, detached: true, windowsHide: true, stdio: ['ignore', log, log] });
+    const g = spawn(process.execPath, simArgs(resolve(WS, '_deploy', '_314_google_simulado.js')), { env: { ...process.env, E2E_SIM_FILE: resolve(WS, '_deploy', '_314_google_simulado.js'), GSIM_PORT: process.env.E2E_GSIM_PORT ?? '4397' }, detached: true, windowsHide: true, stdio: ['ignore', log, log] });
     g.unref();
     console.log('google simulado 4397 arriba');
   }
   // LOTE 321: rama con chat del dueno -> modelo simulado local 4398 (nada sale a internet); el montaje lo detiene al bajar
   if (vars.GEMINI_API_BASE === `http://127.0.0.1:${process.env.E2E_COP_PORT ?? '4398'}` && existsSync(resolve(WS, '_deploy', '_copiloto_simulado.js'))) {
-    const s = spawn(process.execPath, [resolve(WS, '_deploy', '_copiloto_simulado.js')], { env: { ...process.env, COP_SIM_PORT: process.env.E2E_COP_PORT ?? '4398' }, detached: true, windowsHide: true, stdio: ['ignore', log, log] });
+    const s = spawn(process.execPath, simArgs(resolve(WS, '_deploy', '_copiloto_simulado.js')), { env: { ...process.env, E2E_SIM_FILE: resolve(WS, '_deploy', '_copiloto_simulado.js'), COP_SIM_PORT: process.env.E2E_COP_PORT ?? '4398' }, detached: true, windowsHide: true, stdio: ['ignore', log, log] });
     s.unref();
     console.log('modelo simulado 4398 arriba');
   }
   // LOTE 329 (traido de e2e-mp-a): MP simulado 4399 para el F5-MP solo con E2E_MP=1 (nada sale a internet); el montaje lo detiene al bajar
   if (process.env.E2E_MP === '1' && vars.MP_API_URL === `http://127.0.0.1:${process.env.E2E_MP_PORT ?? '4399'}` && existsSync(resolve(WS, '_deploy', '_mpa_mp_simulado.js'))) {
-    const m = spawn(process.execPath, [resolve(WS, '_deploy', '_mpa_mp_simulado.js')], { env: { ...process.env, ...vars, MP_SIM_PORT: process.env.E2E_MP_PORT ?? '4399' }, detached: true, windowsHide: true, stdio: ['ignore', log, log] });
+    const m = spawn(process.execPath, simArgs(resolve(WS, '_deploy', '_mpa_mp_simulado.js')), { env: { ...process.env, ...vars, E2E_SIM_FILE: resolve(WS, '_deploy', '_mpa_mp_simulado.js'), MP_SIM_PORT: process.env.E2E_MP_PORT ?? '4399' }, detached: true, windowsHide: true, stdio: ['ignore', log, log] });
     m.unref();
     console.log('MP simulado 4399 arriba');
   }
-  const child = spawn(process.execPath, ['dist/server.js'], { cwd: work, env: { ...process.env, ...vars }, detached: true, windowsHide: true, stdio: ['ignore', log, log] });
+  const child = spawn(process.execPath, [PROPIO ? 'dist\\server.js' : 'dist/server.js'], { cwd: work, env: { ...process.env, ...vars }, detached: true, windowsHide: true, stdio: ['ignore', log, log] });
   backendVivo = true;
   child.on('exit', (code, signal) => { backendVivo = false; console.log(`BACKEND LOCAL TERMINO code=${code} signal=${signal}`); });
   child.unref();
@@ -159,7 +162,7 @@ async function subirPreview() {
   }
   if (rc !== 0) throw new Error('build local fallo');
   const pvLog = openSync(resolve(RUN, 'preview.log'), 'w');
-  const child = spawn('npx', ['vite', 'preview', '--config', 'e2e/vite.e2e.config.ts', '--mode', 'e2e'], { cwd: FE, shell: true, detached: true, stdio: ['ignore', pvLog, pvLog] });
+  const child = spawn('npx', ['vite', 'preview', '--config', PROPIO ? 'e2e/local/preview_propio.config.ts' : 'e2e/vite.e2e.config.ts', '--mode', 'e2e'], { cwd: FE, shell: true, detached: true, stdio: ['ignore', pvLog, pvLog] });
   child.unref();
   // LOTE 342: con un montaje por flujo el preview a veces tarda mas de 30 s en responder; se espera hasta 90 s y se muestra su log si no llega.
   for (let i = 0; i < 90; i++) {

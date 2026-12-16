@@ -371,7 +371,7 @@ export default function Login() {
         {/* Footer */}
         <p className="mt-8 text-center text-sm text-gray-600">
           ¿Necesitas ayuda?{' '}
-          <button className="text-blue-600 hover:text-blue-700 font-medium">
+          <button className="inline-flex items-center min-h-[44px] px-2 text-blue-600 hover:text-blue-700 font-medium">{/* LOTE UX4-B (#11): 44 px */}
             Contactar soporte
           </button>
         </p>

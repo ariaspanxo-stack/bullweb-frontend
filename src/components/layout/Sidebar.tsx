@@ -389,7 +389,8 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
               </div>
               <button
                 onClick={() => setAdminOpen(false)}
-                className="p-1.5 rounded-lg hover:bg-white/5 text-gray-400 hover:text-white transition-colors"
+                className="p-1.5 min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg hover:bg-white/5 text-gray-400 hover:text-white transition-colors"
+                aria-label="Cerrar panel admin"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -417,7 +418,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                             key={item.path}
                             onClick={() => handleAdminNav(item.path)}
                             className={cn(
-                              'w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors text-left',
+                              'w-full flex items-center gap-3 px-3 py-2 min-h-[44px] rounded-lg text-sm transition-colors text-left', // LOTE UX4-B (#11)
                               active
                                 ? 'bg-brand-500/10 text-brand-400 ring-1 ring-inset ring-brand-500/20'
                                 : 'text-gray-400 hover:bg-white/5 hover:text-white'
@@ -443,7 +444,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
             <div className="px-4 py-3 border-t border-white/5">
               <button
                 onClick={() => { handleAdminNav('/dashboard'); }}
-                className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-gray-500 hover:text-white hover:bg-white/5 transition-colors"
+                className="w-full flex items-center gap-2 px-3 py-2 min-h-[44px] rounded-lg text-xs text-gray-500 hover:text-white hover:bg-white/5 transition-colors"
               >
                 <ChevronRight className="w-3.5 h-3.5 rotate-180" />
                 Volver al sistema
@@ -480,7 +481,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
           </div>
           <button
             onClick={onClose}
-            className="lg:hidden p-2 hover:bg-white/10 rounded-lg transition-colors flex-shrink-0 mr-2"
+            className="lg:hidden p-2 min-w-[44px] min-h-[44px] inline-flex items-center justify-center hover:bg-white/10 rounded-lg transition-colors flex-shrink-0 mr-2"
             aria-label="Cerrar menú"
           >
             <X className="h-5 w-5 text-white/60" />
@@ -509,7 +510,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                           to={item.path}
                           onClick={() => { if (window.innerWidth < 1024) onClose(); }}
                           className={cn(
-                            'flex items-center gap-3 px-3 py-2 rounded-lg',
+                            'flex items-center gap-3 px-3 py-2 min-h-[44px] rounded-lg', // LOTE UX4-B (#11): 44 px
                             'text-sm transition-colors',
                             isActive || childActive
                               ? 'bg-brand-500/10 text-brand-400 ring-1 ring-inset ring-brand-500/20'
@@ -546,7 +547,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                                     type="button"
                                     onClick={() => { window.open(resolvedPath, '_blank'); if (window.innerWidth < 1024) onClose(); }}
                                     className={cn(
-                                      'flex items-center gap-3 px-3 py-2 rounded-lg w-full',
+                                      'flex items-center gap-3 px-3 py-2 min-h-[44px] rounded-lg w-full', // LOTE UX4-B (#11)
                                       'text-sm transition-colors',
                                       'text-gray-400 hover:text-white hover:bg-white/5'
                                     )}
@@ -562,7 +563,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                                   to={sub.path}
                                   onClick={() => window.innerWidth < 1024 && onClose()}
                                   className={cn(
-                                    'flex items-center gap-3 px-3 py-2 rounded-lg',
+                                    'flex items-center gap-3 px-3 py-2 min-h-[44px] rounded-lg', // LOTE UX4-B (#11): 44 px
                                     'text-sm transition-colors',
                                     isSubActive
                                       ? 'bg-brand-500/10 text-brand-400 ring-1 ring-inset ring-brand-500/20'
@@ -599,7 +600,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
               <Link
                 to="/profile"
                 onClick={() => window.innerWidth < 1024 && onClose()}
-                className="flex items-center justify-center gap-1.5 text-xs text-gray-500 hover:text-white py-1.5 rounded-lg hover:bg-white/5 transition-colors"
+                className="flex items-center justify-center gap-1.5 text-xs text-gray-500 hover:text-white py-1.5 min-h-[44px] rounded-lg hover:bg-white/5 transition-colors"
               >
                 <User className="w-3.5 h-3.5" />
                 Perfil
@@ -608,7 +609,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
               <Link
                 to="/settings"
                 onClick={() => window.innerWidth < 1024 && onClose()}
-                className="flex items-center justify-center gap-1.5 text-xs text-gray-500 hover:text-white py-1.5 rounded-lg hover:bg-white/5 transition-colors"
+                className="flex items-center justify-center gap-1.5 text-xs text-gray-500 hover:text-white py-1.5 min-h-[44px] rounded-lg hover:bg-white/5 transition-colors"
               >
                 <Settings2 className="w-3.5 h-3.5" />
                 Config
@@ -618,7 +619,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
               <Link
                 to="/profile/restaurant"
                 onClick={() => window.innerWidth < 1024 && onClose()}
-                className="flex items-center justify-center gap-1.5 text-xs text-gray-500 hover:text-white py-1.5 rounded-lg hover:bg-white/5 transition-colors"
+                className="flex items-center justify-center gap-1.5 text-xs text-gray-500 hover:text-white py-1.5 min-h-[44px] rounded-lg hover:bg-white/5 transition-colors"
               >
                 <Building2 className="w-3.5 h-3.5" />
                 Local
@@ -626,7 +627,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
               )}
               <button
                 onClick={() => logout()}
-                className="col-span-2 flex items-center justify-center gap-1.5 text-xs text-red-400/70 hover:text-red-400 py-1.5 rounded-lg hover:bg-red-500/10 transition-colors border border-red-500/10"
+                className="col-span-2 flex items-center justify-center gap-1.5 text-xs text-red-400/70 hover:text-red-400 py-1.5 min-h-[44px] rounded-lg hover:bg-red-500/10 transition-colors border border-red-500/10"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 Cerrar sesión
@@ -652,7 +653,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
           <button
             onClick={() => setAdminOpen(true)}
             className={cn(
-              'w-full flex items-center justify-between gap-3 px-4 py-2 rounded-xl',
+              'w-full flex items-center justify-between gap-3 px-4 py-2 min-h-[44px] rounded-xl', // LOTE UX4-B (#11): Administracion a 44 px
               'text-sm font-semibold transition-colors',
               isAdminSection
                 ? 'bg-brand-500/10 text-brand-400 ring-1 ring-inset ring-brand-500/20'

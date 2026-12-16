@@ -447,8 +447,8 @@ export const ProductsListTab: React.FC<ProductsListTabProps> = ({
                     selected ? 'ring-2 ring-[#F97316] border-[#F97316]' : 'hover:shadow-md'
                   }`}
                 >
-                  {/* Imagen o color de la categoría */}
-                  <div className="relative h-32 flex-shrink-0" style={imageSrc ? undefined : { backgroundColor: catColor }}>
+                  {/* Imagen o fondo neutro — LOTE UX4-B (#12): el color de la categoría queda solo en el punto junto al nombre */}
+                  <div className={`relative h-32 flex-shrink-0 ${imageSrc ? '' : 'bg-[#F1F5F9]'}`}>
                     {imageSrc ? (
                       <img
                         src={imageSrc}

@@ -1201,7 +1201,14 @@ function CartSheet({
   // ── PASO 4: MÉTODO DE PAGO ───────────────────────────────────
   if (step === 'payment') {
     const cashNum    = parseInt(cashAmount) || 0;
-    const payTotal   = total + envioCosto; // LOTE 314: con tramos el envio cotizado ya se suma (FIJO: envioCosto = 0)
+    // HOTFIX-UX1-2: en delivery el total visible es productos (con cupon) + envio, igual que la orden y Mercado Pago.
+    // FIJO usa el costo fijo del local (lo confirma al aceptar); TRAMOS el cotizado por el servidor. Sin costo conocido queda null.
+    const productosNeto  = couponApplied ? couponApplied.total : total;
+    const envioDelivery: number | null = orderType !== 'delivery' ? null
+      : envioTramos && !envioBloquea ? (envioTramos.envio_gratis ? 0 : envioCosto)
+      : envioFijoCarta;
+    const totalDelivery  = envioDelivery != null ? productosNeto + envioDelivery : null;
+    const payTotal   = totalDelivery ?? total + envioCosto; // LOTE 314: con tramos el envio cotizado ya se suma (FIJO: envioCosto = 0). Retiro y mesa sin cambio
     const change     = cashNum - payTotal;
     const canConfirm = paymentMethod !== null && !orderingBlocked && !envioBloquea &&
                        (!isCashSelected || cashAmount.trim() !== '');
@@ -1253,26 +1260,46 @@ function CartSheet({
 
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {/* Total */}
-          {/* LOTE 314: envio cotizado por tramos, ya incluido en el total */}
-          {envioTramos && !envioBloquea && (
-            <div className="bg-gray-800/60 rounded-xl p-3 flex justify-between text-sm" data-testid="carta-pago-envio">
-              <span className="text-gray-400">Envío{envioTramos.km != null ? ` · ${envioTramos.estimado ? 'aprox. ' : ''}${fmtKmCarta(envioTramos.km)}` : ''}</span>
-              <span className="text-white font-bold">{envioTramos.envio_gratis ? 'Envío gratis' : fmtCLP(envioCosto)}</span>
+          {totalDelivery != null ? (
+            // HOTFIX-UX1-2: desglose Productos / Envío / Total en delivery (FIJO y TRAMOS)
+            <div className="bg-gray-800/60 rounded-xl p-3 space-y-1.5 text-sm" data-testid="carta-pago-desglose">
+              <div className="flex justify-between">
+                <span className="text-gray-400">Productos</span>
+                <span className="text-white font-bold">{fmtCLP(total)}</span>
+              </div>
+              {couponApplied && (
+                <div className="flex justify-between">
+                  <span className="text-gray-400">Cupón {couponApplied.code}</span>
+                  <span className="text-white font-bold">-{fmtCLP(couponApplied.discount)}</span>
+                </div>
+              )}
+              <div className="flex justify-between" data-testid={envioTramos && !envioBloquea ? 'carta-pago-envio' : 'carta-pago-envio-fijo'}>
+                <span className="text-gray-400">
+                  {envioTramos && !envioBloquea
+                    ? `Envío${envioTramos.km != null ? ` · ${envioTramos.estimado ? 'aprox. ' : ''}${fmtKmCarta(envioTramos.km)}` : ''}`
+                    : 'Envío fijo'}
+                </span>
+                <span className="text-white font-bold">{envioDelivery === 0 ? 'Envío gratis' : fmtCLP(envioDelivery ?? 0)}</span>
+              </div>
+              <div className="flex justify-between items-baseline pt-1.5" style={{ borderTop: '1px solid rgba(255,255,255,0.08)' }} data-testid="carta-pago-total">
+                <span className="text-gray-300 font-semibold">Total a pagar</span>
+                <span className="text-orange-400 font-bold text-lg">{fmtCLP(totalDelivery)}</span>
+              </div>
+              {!(envioTramos && !envioBloquea) && (
+                <p className="text-gray-400 text-xs">El local confirma el envío al aceptar tu pedido.</p>
+              )}
             </div>
-          )}
-          <div className="bg-gray-800/60 rounded-xl p-3 flex justify-between">
-            <span className="text-gray-400 text-sm">Total a pagar</span>
-            <span className="text-orange-400 font-bold text-lg">{fmtCLP(payTotal)}</span>
-          </div>
-          {/* HOTFIX 307 (B5-14): el cliente sabe que el envio se suma antes de confirmar */}
-          {orderType === 'delivery' && !(envioTramos && !envioBloquea) && (
-            envioFijoCarta != null ? (
-              <p className="text-gray-300 text-xs -mt-2" data-testid="carta-pago-envio-fijo">
-                Envío fijo <span className="font-bold text-white">{fmtCLP(envioFijoCarta)}</span>: total con envío <span className="font-bold text-white">{fmtCLP(payTotal + envioFijoCarta)}</span>. El local lo confirma al aceptar tu pedido.
-              </p>
-            ) : (
-              <p className="text-gray-400 text-xs -mt-2">No incluye el costo de envío: el local lo confirma al aceptar tu pedido.</p>
-            )
+          ) : (
+            <>
+              <div className="bg-gray-800/60 rounded-xl p-3 flex justify-between">
+                <span className="text-gray-400 text-sm">Total a pagar</span>
+                <span className="text-orange-400 font-bold text-lg">{fmtCLP(payTotal)}</span>
+              </div>
+              {/* HOTFIX 307 (B5-14): delivery sin costo conocido: el cliente sabe que el envio se suma antes de confirmar */}
+              {orderType === 'delivery' && (
+                <p className="text-gray-400 text-xs -mt-2">No incluye el costo de envío: el local lo confirma al aceptar tu pedido.</p>
+              )}
+            </>
           )}
 
           {/* Lista vertical de métodos */}
@@ -1414,7 +1441,7 @@ function CartSheet({
             disabled={!canConfirm || submitting}
             className={`w-full py-4 rounded-2xl text-white font-extrabold text-lg tracking-wide transition-all duration-200 ${canConfirm && !submitting ? 'bg-gradient-to-r from-orange-500 to-red-500 shadow-lg shadow-orange-500/30 hover:shadow-xl hover:shadow-orange-500/40 hover:scale-[1.02] active:scale-[0.98]' : 'bg-gray-300 cursor-not-allowed shadow-none'}`}
           >
-            {submitting ? '⏳ Enviando...' : `✅ Confirmar pedido · ${fmtCLP(couponApplied ? couponApplied.total : total)}`}
+            {submitting ? '⏳ Enviando...' : `✅ Confirmar pedido · ${fmtCLP(totalDelivery ?? (couponApplied ? couponApplied.total : total))}`}
           </button>
           {!paymentMethod && (
             <p className="text-center text-gray-500 text-xs">Selecciona un método de pago</p>

@@ -13,6 +13,13 @@ const FE = resolve(here, '..');
 const WS = resolve(FE, '..');
 const RUN = resolve(here, '.run');
 mkdirSync(RUN, { recursive: true });
+// HOTFIX-UX1-2: registro de PID por ventana (esta copia del frontend). montaje.sh anota dueno, postgres y T0; aqui se anotan los PID lanzados.
+// --bajar y el cierre solo detienen lo anotado aqui; limpieza.sql borra escaneos y llamados desde el T0 de este montaje.
+const REGISTRO = resolve(RUN, 'montaje_registro.txt');
+process.env.E2E_REGISTRO = REGISTRO;
+process.env.E2E_VENTANA = FE;
+const registrar = (pid, tipo) => { if (pid) writeFileSync(REGISTRO, `pid=${pid} ${tipo}\n`, { flag: 'a' }); };
+const t0Montaje = () => (existsSync(REGISTRO) ? readFileSync(REGISTRO, 'utf8').split(/\r?\n/).find((l) => l.startsWith('t0=')) : null)?.slice(3).trim() || 'infinity';
 
 const [, , env, ...flags] = process.argv;
 if (env !== 'local' && env !== 'sandbox') { console.error('uso: run.mjs <local|sandbox> [--ref rama] [--flujo F1] [--arbol] [--sin-montaje] [--mantener] [--bajar]'); process.exit(2); }
@@ -81,6 +88,12 @@ function psqlFile(file, vars = []) {
 function npx(args, extraEnv = {}) {
   return spawnSync('npx', args, { cwd: FE, stdio: 'inherit', shell: true, env: { ...process.env, ...extraEnv } }).status;
 }
+const duenoMontaje = () => { const f = resolve(pgData(), '..', 'run', '.e2e_dueno'); return existsSync(f) ? readFileSync(f, 'utf8').trim() : null; };
+function pidEscucha(puerto) {
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-Command', `(Get-NetTCPConnection -State Listen -LocalPort ${puerto} -ErrorAction SilentlyContinue).OwningProcess | Select-Object -First 1`], { encoding: 'utf8' });
+  return (r.stdout ?? '').trim() || null;
+}
+const limpiar = () => psqlFile(resolve(here, 'sql/limpieza.sql'), [`t0=${t0Montaje()}`]);
 const montaje = (mode) => bash([resolve(here, 'local/montaje.sh'), pgBin(), pgData(), WS, mode]);
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -111,23 +124,24 @@ async function subirBackend() {
   // LOTE 314: rama con envio por tramos -> Google simulado local (nada sale a internet); el montaje lo detiene al bajar
   if (vars.GOOGLE_MAPS_API_BASE && existsSync(resolve(WS, '_deploy', '_314_google_simulado.js'))) {
     const g = spawn(process.execPath, [resolve(WS, '_deploy', '_314_google_simulado.js')], { detached: true, windowsHide: true, stdio: ['ignore', log, log] });
-    g.unref();
+    g.unref(); registrar(g.pid, 'google 4397');
     console.log('google simulado 4397 arriba');
   }
   // LOTE 321: rama con chat del dueno -> modelo simulado local 4398 (nada sale a internet); el montaje lo detiene al bajar
   if (vars.GEMINI_API_BASE === 'http://127.0.0.1:4398' && existsSync(resolve(WS, '_deploy', '_copiloto_simulado.js'))) {
     const s = spawn(process.execPath, [resolve(WS, '_deploy', '_copiloto_simulado.js')], { detached: true, windowsHide: true, stdio: ['ignore', log, log] });
-    s.unref();
+    s.unref(); registrar(s.pid, 'modelo 4398');
     console.log('modelo simulado 4398 arriba');
   }
   // LOTE 329 (traido de e2e-mp-a): MP simulado 4399 para el F5-MP solo con E2E_MP=1 (nada sale a internet); el montaje lo detiene al bajar
   if (process.env.E2E_MP === '1' && vars.MP_API_URL === 'http://127.0.0.1:4399' && existsSync(resolve(WS, '_deploy', '_mpa_mp_simulado.js'))) {
     const m = spawn(process.execPath, [resolve(WS, '_deploy', '_mpa_mp_simulado.js')], { env: { ...process.env, ...vars }, detached: true, windowsHide: true, stdio: ['ignore', log, log] });
-    m.unref();
+    m.unref(); registrar(m.pid, 'mp 4399');
     console.log('MP simulado 4399 arriba');
   }
   const child = spawn(process.execPath, ['dist/server.js'], { cwd: work, env: { ...process.env, ...vars }, detached: true, windowsHide: true, stdio: ['ignore', log, log] });
   backendVivo = true;
+  registrar(child.pid, 'backend 4299');
   child.on('exit', (code, signal) => { backendVivo = false; console.log(`BACKEND LOCAL TERMINO code=${code} signal=${signal}`); });
   child.unref();
   for (let i = 0; i < 60; i++) {
@@ -157,9 +171,10 @@ async function subirPreview() {
   const pvLog = openSync(resolve(RUN, 'preview.log'), 'w');
   const child = spawn('npx', ['vite', 'preview', '--config', 'e2e/vite.e2e.config.ts', '--mode', 'e2e'], { cwd: FE, shell: true, detached: true, stdio: ['ignore', pvLog, pvLog] });
   child.unref();
+  registrar(child.pid, 'preview 5175');
   // LOTE 342: con un montaje por flujo el preview a veces tarda mas de 30 s en responder; se espera hasta 90 s y se muestra su log si no llega.
   for (let i = 0; i < 90; i++) {
-    try { if ((await fetch('http://127.0.0.1:5175/login')).ok) { if (i > 30) console.log(`preview 5175 respondio a los ${i} s`); return; } } catch { /* aun no */ }
+    try { if ((await fetch('http://127.0.0.1:5175/login')).ok) { registrar(pidEscucha(5175), 'preview-escucha 5175'); if (i > 30) console.log(`preview 5175 respondio a los ${i} s`); return; } } catch { /* aun no */ }
     await espera(1000);
   }
   console.log(`preview.log (final): ${readFileSync(resolve(RUN, 'preview.log'), 'utf8').slice(-600)}`);
@@ -195,8 +210,13 @@ const conteo = () => {
   return r.out.split(/\r?\n/).filter((l) => l.startsWith('CONTEO ')).map((l) => l.trim());
 };
 
+// HOTFIX-UX1-2: un montaje de otra ventana no se limpia ni se baja desde aqui.
+if (env === 'local' && (bajar || sinMontaje) && duenoMontaje() !== FE) {
+  console.log(`montaje de otra ventana o sin dueno anotado (dueno=${duenoMontaje() ?? 'ninguno'}): ABORTADO SIN TOCAR NADA`);
+  process.exit(1);
+}
 if (bajar) {
-  const l = psqlFile(resolve(here, 'sql/limpieza.sql')); console.log(`limpieza local rc=${l.rc}: ${l.out.trim()}`);
+  const l = limpiar(); console.log(`limpieza local rc=${l.rc}: ${l.out.trim()}`);
   const st = psqlFile(resolve(here, 'sql/stock_local_restaurar.sql')); console.log(`stock local repuesto rc=${st.rc} ${st.out.trim()}`);
   const u = psqlFile(resolve(here, 'sql/usuarios_borrar.sql')); console.log(`usuarios locales fuera rc=${u.rc}: ${u.out.trim()}`);
   console.log(montaje('down').out.trim());
@@ -263,7 +283,7 @@ try {
     if (r.rc !== 0 || !r.out.includes('revertido plan_precio=STARTER|29000 flag=ninguno respaldo=borrado')) { console.log('F15/F16 REVERSION NO VERIFICADA'); rc = rc || 1; }
   }
   if (env === 'local') {
-    const l = psqlFile(resolve(here, 'sql/limpieza.sql'));
+    const l = limpiar();
     console.log(`limpieza local rc=${l.rc}: ${l.out.trim()}`);
     if (!sinMontaje && !mantener) {
       const st = psqlFile(resolve(here, 'sql/stock_local_restaurar.sql'));

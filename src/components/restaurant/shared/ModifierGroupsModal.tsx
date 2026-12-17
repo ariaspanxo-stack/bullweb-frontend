@@ -49,9 +49,14 @@ export const toApiModifiers = (mods: any[] | undefined) =>
       : { modifierId: m?.modifierId ?? m?.id, name: m?.name, price: Math.max(0, Number(m?.price ?? 0)), quantity: 1 },
   );
 
-/** Nombres de los modificadores de un item guardado (objetos o textos), para tarjetas y vistas */
-export const modifierNames = (mods: any[] | undefined): string =>
-  (Array.isArray(mods) ? mods : []).map((m: any) => (typeof m === 'string' ? m : m?.name)).filter(Boolean).join(', ');
+/** Nombres de los modificadores de un item guardado (objetos o textos), para tarjetas y vistas. LOTE UX2-POS: tambien JSON en texto */
+const modsComoLista = (mods: any[] | string | undefined): any[] => {
+  if (Array.isArray(mods)) return mods;
+  if (typeof mods !== 'string') return [];
+  try { const v = JSON.parse(mods); return Array.isArray(v) ? v : []; } catch { return []; }
+};
+export const modifierNames = (mods: any[] | string | undefined): string =>
+  modsComoLista(mods).map((m: any) => (typeof m === 'string' ? m : m?.name)).filter(Boolean).join(', ');
 
 const clp = (n: number) => `$${Math.round(n).toLocaleString('es-CL')}`;
 

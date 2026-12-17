@@ -24,7 +24,13 @@ import { useAuthStore } from '@/store/authStore';
 
 export default function Layout() {
   // LOTE 308b: en celular el menu parte cerrado; abierto tapaba la pantalla en cada carga
-  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 1024);
+  // LOTE UX2-POS (H03): desde 1024 px el menu tambien se puede ocultar (tablet); la eleccion queda guardada en este equipo
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 1024 && localStorage.getItem('bw_menu_lateral') !== 'oculto');
+  const toggleSidebar = () => setSidebarOpen(v => {
+    const next = !v;
+    if (window.innerWidth >= 1024) localStorage.setItem('bw_menu_lateral', next ? 'visible' : 'oculto');
+    return next;
+  });
   const { pendingOrders, acceptOrder, cancelOrder } = useQROrderAlerts();
   const { pendingRequests, dismissRequest } = useTableRequestAlerts();
   const navigate = useNavigate();
@@ -157,7 +163,7 @@ export default function Layout() {
         {/* Main content area */}
         <div className="flex-1 flex flex-col overflow-hidden">
           {/* Header */}
-          <Header onMenuClick={() => setSidebarOpen(!sidebarOpen)} />
+          <Header onMenuClick={toggleSidebar} />
 
           {/* Page content */}
           <main className="flex-1 overflow-y-auto p-4 lg:p-6 text-slate-900">

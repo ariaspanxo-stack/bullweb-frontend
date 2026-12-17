@@ -12,6 +12,7 @@ import { formatCurrency } from '@/lib/utils';
 import { CustomerSegmentBadge } from '@/components/customers/CustomerSegmentBadge';
 import { QrAcceptForm, QrRejectForm, SinResponderBadge, useQrAcceptDefaults, QR_UNANSWERED_MINUTES } from './QrDecisionForms';
 import { isCashMethodName } from '@/lib/cartaUi'; // HOTFIX 304 (B5-04)
+import { modifierNames } from '@/components/restaurant/shared/ModifierGroupsModal'; // LOTE UX2-POS (H04)
 
 const COUNTDOWN_SEC = 120;
 
@@ -205,6 +206,9 @@ export function QROrderAlert({ order, onAccept, onCancel }: Props) {
                 <span className="text-gray-300">
                   <span className="text-orange-400 font-bold">{item.quantity}×</span>{' '}
                   {displayName(item.name)}
+                  {modifierNames((item as any).modifiers) && ( /* LOTE UX2-POS (H04) */
+                    <span data-testid="qr-item-mods" className="block text-xs text-gray-400">+ {modifierNames((item as any).modifiers)}</span>
+                  )}
                 </span>
                 <span className="text-white font-semibold shrink-0 ml-2">
                   {fmtCLP(item.price * item.quantity)}

@@ -5,7 +5,8 @@
 //    conectada muestra "Conectado" y lo cobrado en linea de la semana.
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { Sparkles, CreditCard, CheckCircle2 } from 'lucide-react';
+import { useState } from 'react';
+import { Sparkles, CreditCard, CheckCircle2, X } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { usePlan } from '@/hooks/usePlan';
 import { copilotService } from '@/services/copilotService';
@@ -18,6 +19,10 @@ export function HomeShortcuts() {
   const permissions = useAuthStore((s) => (s.user?.role?.permissions ?? []) as string[]);
   const canManage = permissions.includes('ALL_PERMISSIONS') || permissions.includes('admin.manage') || permissions.includes('settings.manage');
   const { planReady, isBasico, hasModule } = usePlan();
+  // LOTE UX2-POS (H03): los accesos se pueden ocultar para siempre en este equipo (dejaban las mesas bajo el pliegue)
+  const tenantId = useAuthStore((s) => (s.user as any)?.tenantId ?? '');
+  const claveOculto = `bw_accesos_ocultos:${tenantId}`;
+  const [ocultos, setOcultos] = useState(() => localStorage.getItem(claveOculto) === '1');
   const copilotEligible = canManage && planReady && !isBasico && hasModule('copiloto');
 
   const copilotQ = useQuery({
@@ -38,12 +43,20 @@ export function HomeShortcuts() {
   const showCopilot = copilotEligible && copilotQ.isSuccess;
   const mp = mpQ.data;
   const showMp = canManage && mpQ.isSuccess && mp?.enabled === true;
-  if (!showCopilot && !showMp) return null;
+  if (ocultos || (!showCopilot && !showMp)) return null;
+  const ocultar = () => { localStorage.setItem(claveOculto, '1'); setOcultos(true); };
 
   const copilotOn = copilotQ.data?.enabled === true;
 
   return (
-    <div data-testid="home-shortcuts" className="grid gap-4 sm:grid-cols-2 mb-6">
+    <div className="mb-6">
+    <div className="flex justify-end mb-1">
+      <button type="button" data-testid="home-shortcuts-ocultar" onClick={ocultar}
+        className="min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded-xl text-sm font-semibold text-gray-500 hover:text-gray-800 hover:bg-gray-100">
+        <X className="w-4 h-4" /> Ocultar accesos
+      </button>
+    </div>
+    <div data-testid="home-shortcuts" className="grid gap-4 sm:grid-cols-2">
       {showCopilot && (
         <div data-testid="home-copilot" className="bg-white rounded-2xl border border-gray-200 p-5 flex flex-col gap-3">
           <div className="flex items-center gap-3">
@@ -88,6 +101,7 @@ export function HomeShortcuts() {
           )}
         </div>
       )}
+    </div>
     </div>
   );
 }

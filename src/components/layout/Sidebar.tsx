@@ -2,7 +2,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { useAuthStore } from '@/store/authStore';
 import { useStockAlerts } from '@/hooks/useStockAlerts';
-import api from '@/services/api';
+import { cargarCuentaQrUnaVez, cuentaQrActual, suscribirCuentaQr } from '@/lib/qrOnlineCount'; // LOTE UX2-QR
 import {
   Receipt,
   UtensilsCrossed,
@@ -293,16 +293,13 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const isSuperAdmin = useIsSuperAdmin();
 
   // ── Badge contador pedidos QR pendientes ─────────────────────────────────
-  const [pendingQrCount, setPendingQrCount] = useState(0);
+  // LOTE UX2-QR: sin sondeo cada 30 s: una peticion por carga del panel y despues la actualiza el aviso QR por socket
+  const [pendingQrCount, setPendingQrCount] = useState(cuentaQrActual);
   useEffect(() => {
-    const fetchCount = () => {
-      api.get('/qr-orders/online/count')
-        .then(r => setPendingQrCount(r.data?.count ?? 0))
-        .catch(() => {});
-    };
-    fetchCount();
-    const interval = setInterval(fetchCount, 30_000);
-    return () => clearInterval(interval);
+    const quitar = suscribirCuentaQr(setPendingQrCount);
+    setPendingQrCount(cuentaQrActual());
+    void cargarCuentaQrUnaVez();
+    return quitar;
   }, []);
 
   const isAdminSection = location.pathname.startsWith('/admin');
@@ -526,7 +523,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                             <Lock className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" aria-label="Disponible en plan Full" />
                           )}
                           {item.path === '/online-orders' && pendingQrCount > 0 && (
-                            <span className="bg-red-600 text-white text-xs font-bold px-1.5 py-0.5 rounded-full leading-none flex-shrink-0 animate-pulse">
+                            <span data-testid="badge-pedidos-qr" className="bg-red-600 text-white text-xs font-bold px-1.5 py-0.5 rounded-full leading-none flex-shrink-0 animate-pulse">
                               {pendingQrCount > 9 ? '9+' : pendingQrCount}
                             </span>
                           )}

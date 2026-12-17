@@ -75,11 +75,18 @@ test('F5 carta QR a 360 px, modificador, tracking con progreso, aceptar desde PO
 
     await test.step('doble aceptacion desde dos POS: 1 solo pedido', async () => {
       token = await loginPanel(page, c.admin);
+      // LOTE UX2-QR: al cargar el panel el aviso relee los pendientes y el pedido sale en el aviso global encima de
+      // Pedidos Online; cada POS acepta desde su aviso (mismo QrAcceptForm que la tarjeta)
+      const relee = (p: typeof page) => p.waitForResponse((r) => r.url().includes('/api/qr-orders?') && r.url().includes('PENDING_APPROVAL'), { timeout: 45000 });
+      const relee1 = relee(page);
       await goto(page, '/online-orders');
+      await relee1;
       const pos2 = await page.context().newPage();
+      const relee2 = relee(pos2);
       await goto(pos2, '/online-orders');
+      await relee2;
       const nombre = new RegExp(cliente, 'i');
-      const tarjeta = (p: typeof page) => p.locator('div').filter({ hasText: nombre }).filter({ has: p.getByRole('button', { name: 'Rechazar' }) }).last();
+      const tarjeta = (p: typeof page) => p.locator('div.fixed.inset-0').filter({ has: p.getByRole('heading', { name: 'Nuevo pedido' }) }).filter({ hasText: nombre });
       await expect(tarjeta(page)).toBeVisible({ timeout: 45000 });
       await expect(tarjeta(pos2)).toBeVisible({ timeout: 45000 });
       await shot(page, F, '07_pos_pendiente');

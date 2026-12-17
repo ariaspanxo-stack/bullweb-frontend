@@ -93,10 +93,14 @@ test('F5 envio por tramos: carta 360 px con direccion fuera y dentro de zona, ac
     });
 
     await test.step('POS: costo sugerido por tramos; cambiarlo exige motivo', async () => {
+      // LOTE UX2-QR: al cargar el panel el aviso relee los pendientes y el pedido sale en el aviso global, encima de
+      // Pedidos Online; se acepta desde el aviso (mismo formulario QrAcceptForm que la tarjeta)
+      const relectura = page.waitForResponse((r) => r.url().includes('/api/qr-orders?') && r.url().includes('PENDING_APPROVAL'), { timeout: 45000 });
       await goto(page, '/online-orders');
-      const tarjeta = page.locator('div').filter({ hasText: new RegExp(cliente, 'i') }).filter({ has: page.getByRole('button', { name: 'Rechazar' }) }).last();
-      await expect(tarjeta).toBeVisible({ timeout: 45000 });
-      await tarjeta.getByRole('button', { name: 'Aceptar', exact: true }).click();
+      await relectura;
+      const aviso = page.locator('div.fixed.inset-0').filter({ has: page.getByRole('heading', { name: 'Nuevo pedido' }) }).filter({ hasText: new RegExp(cliente, 'i') });
+      await expect(aviso).toBeVisible({ timeout: 15000 });
+      await aviso.getByRole('button', { name: 'Aceptar', exact: true }).click();
       await expect(page.getByTestId('qr-envio-cotizado')).toContainText('$1.500');
       await expect(page.getByTestId('qr-envio-cotizado')).toContainText('2,0 km');
       await page.getByRole('textbox', { name: 'Costo de envío' }).fill('1000');

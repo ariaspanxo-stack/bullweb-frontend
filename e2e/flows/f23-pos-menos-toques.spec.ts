@@ -113,7 +113,7 @@ test('F23 mesa: modificadores en cocina y cobro, Cobrar como CTA y Todo con un m
 
 test('F23 aviso QR con modificadores', async ({ page }) => {
   const c = creds();
-  await loginPanel(page, c.admin);
+  const token = await loginPanel(page, c.admin);
   // el aviso QR solo escucha el socket (no relee pendientes al conectar): publicar recien con la sala unida
   let unido = false;
   page.on('websocket', (ws) => ws.on('framesent', (f) => { if (String(f.payload).includes('joinTenantRoom')) unido = true; }));
@@ -139,6 +139,11 @@ test('F23 aviso QR con modificadores', async ({ page }) => {
     await expect(aviso).toContainText(opcion.name, { timeout: 30000 });
     await shot(page, F, '04_aviso_qr_mods');
   } finally {
+    // LOTE UX2-QR: el aviso ya relee los pendientes al cargar el panel; un pedido de prueba pendiente taparia las pruebas siguientes
+    const l = await api(page, 'GET', '/qr-orders?status=PENDING_APPROVAL&limit=200', token);
+    for (const o of (Array.isArray(l.data) ? l.data : [])) {
+      if (String(o.customerName ?? '').startsWith(`${MARK}F23-qr-`)) await api(page, 'POST', `/qr-orders/${o.id}/reject`, token, { reason: 'prueba F23' });
+    }
     if (horas0 === 'NULL') psql(`UPDATE tenants SET "cartaBusinessHours" = NULL WHERE id = '${SANDBOX_TENANT_ID}'`);
     else psql(`UPDATE tenants SET "cartaBusinessHours" = '${horas0.replace(/'/g, "''")}'::jsonb WHERE id = '${SANDBOX_TENANT_ID}'`);
   }

@@ -7,6 +7,8 @@ import { io, Socket } from 'socket.io-client';
 import { staffSocketAuth } from '@/lib/socketAuth';
 import { playOrderAlert } from '@/lib/alert-sound';
 import toast from 'react-hot-toast'; // HOTFIX 304 (B5-01/02)
+import api from '@/services/api';
+import { cuentaDesdeAviso } from '@/lib/qrOnlineCount'; // LOTE UX2-QR
 
 export interface QROrder {
   orderId:         string;
@@ -60,8 +62,64 @@ const getTenantId = (): string | null => {
   }
 };
 
+/** LOTE UX2-QR: fila de GET /qr-orders?status=PENDING_APPROVAL con la misma forma del aviso por socket */
+const filaAPedido = (r: any): QROrder => {
+  let items: any[] = [];
+  try { items = Array.isArray(r.items) ? r.items : JSON.parse(r.items ?? '[]'); } catch { items = []; }
+  const minutos = Number(r.minutesAgo) || 0;
+  return {
+    orderId:         String(r.id),
+    orderNumber:     `QR-${String(r.id).split('-')[0].toUpperCase()}`,
+    orderType:       r.orderType,
+    platform:        'qr',
+    customerName:    r.customerName ?? '',
+    customerPhone:   r.customerPhone ?? '',
+    customerAddress: r.orderType === 'delivery' ? (r.deliveryAddress ?? '') : null,
+    total:           (Number(r.total) || 0) - (Number(r.couponDiscount) || 0),
+    items:           (Array.isArray(items) ? items : []).map((i: any) => ({ ...i, price: Number(i.price) || 0 })),
+    createdAt:       String(r.createdAt ?? ''),
+    paymentMethod:   r.paymentMethod ?? null,
+    cashAmount:      r.cashAmount != null ? Number(r.cashAmount) : null,
+    deliveryFee:     Number(r.deliveryFee ?? 0) || 0,
+    // sin cotizacion de tramos el modal usa el envio por defecto del local (GET /qr-orders/defaults)
+    deliveryFeeDefault: r.deliveryQuoteFee != null ? Number(r.deliveryQuoteFee) : undefined,
+    deliveryQuoteFee:   r.deliveryQuoteFee != null ? Number(r.deliveryQuoteFee) : null,
+    deliveryKm:         r.deliveryKm ?? null,
+    deliveryTier:       r.deliveryTier ?? null,
+    deliveryEstimated:  r.deliveryEstimated ?? null,
+    customerSegment:    r.customerSegment ?? undefined,
+    tableNumber:        r.tableNumber ?? null,
+    receivedAt:         Date.now() - minutos * 60_000,
+  };
+};
+
+/** LOTE UX2-QR: fila de GET /integrations/orders/pending (Uber Eats, Rappi, PedidosYa) con la forma del aviso por socket */
+const filaPlataformaAPedido = (r: any): QROrder => {
+  const plat = String(r.platform ?? '');
+  const items: any[] = Array.isArray(r.items) ? r.items : [];
+  const recibido = Date.parse(r.receivedAt ?? '') || Date.now();
+  return {
+    orderId:         String(r.id),
+    orderNumber:     `${plat.slice(0, 3).toUpperCase()}-${String(r.id).split('-')[0].toUpperCase()}`,
+    orderType:       'delivery',
+    platform:        plat,
+    customerName:    r.customerName ?? '',
+    customerPhone:   r.customerPhone ?? '',
+    customerAddress: r.deliveryAddress ?? null,
+    total:           Number(r.total) || 0,
+    items:           items.map((i: any) => ({ name: i.name, quantity: Number(i.quantity) || 0, price: Number(i.unitPrice ?? i.price) || 0 })),
+    createdAt:       String(r.receivedAt ?? ''),
+    paymentMethod:   null,
+    cashAmount:      null,
+    receivedAt:      recibido,
+  };
+};
+const SONDEO_MS = 120_000; // LOTE UX2-QR: sondeo de respaldo, solo con la pestana visible
+const VENTANA_PLATAFORMA_MS = 24 * 60 * 60_000; // como la cuenta de QR: pendientes de las ultimas 24 h
+
 export function useQROrderAlerts() {
   const [pendingOrders, setPendingOrders] = useState<QROrder[]>([]);
+  const [listaLeida, setListaLeida] = useState(false); // LOTE UX2-QR: ya se leyeron los pendientes del backend
   const socketRef = useRef<Socket | null>(null);
   const alertIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -89,8 +147,53 @@ export function useQROrderAlerts() {
     };
   }, [pendingOrders.length]);
 
+  // LOTE UX2-QR: la cuenta del menu y de la portada sale de los pedidos QR del aviso (sin volver a pedirla)
+  useEffect(() => {
+    cuentaDesdeAviso(pendingOrders.filter(o => !o.platform || o.platform === 'qr').length, listaLeida);
+  }, [pendingOrders, listaLeida]);
+
   // ── Socket connection ──────────────────────────────────────────
   useEffect(() => {
+    let cerrado = false;
+    // LOTE UX2-QR: una sola peticion de pendientes en vuelo; si se pide otra mientras tanto, se hace UNA mas al terminar
+    let enVuelo = false;
+    let otraVez = false;
+    const cargarPendientes = async (): Promise<void> => {
+      if (cerrado) return;
+      if (enVuelo) { otraVez = true; return; }
+      enVuelo = true;
+      try {
+        // QR y plataformas en paralelo, una peticion de cada una; sin permiso (403) una de ellas, queda la otra
+        const [qr, plat] = await Promise.allSettled([
+          api.get<any[]>('/qr-orders', { params: { status: 'PENDING_APPROVAL', limit: 50 } }),
+          api.get<any[]>('/integrations/orders/pending'),
+        ]);
+        if (cerrado) return;
+        const filasQr = qr.status === 'fulfilled' && Array.isArray(qr.value.data) ? qr.value.data : [];
+        const filasPlat = plat.status === 'fulfilled' && Array.isArray(plat.value.data) ? plat.value.data : [];
+        const ya = new Set(pendingOrdersRef.current.map(o => o.orderId));
+        const nuevos = [
+          ...filasQr.map(filaAPedido),
+          ...filasPlat.map(filaPlataformaAPedido).filter(o => Date.now() - (o.receivedAt ?? 0) <= VENTANA_PLATAFORMA_MS),
+        ].filter(o => !ya.has(o.orderId));
+        if (nuevos.length) {
+          setPendingOrders(prev => {
+            const enLista = new Set(prev.map(o => o.orderId));
+            const sumar = nuevos.filter(o => !enLista.has(o.orderId));
+            return sumar.length ? [...prev, ...sumar] : prev;
+          });
+          // un solo sonido por lectura aunque traiga varios pedidos
+          const vol = parseFloat(localStorage.getItem('qr_alert_volume') ?? '0.8');
+          playOrderAlert(vol);
+        }
+        if (qr.status === 'fulfilled') setListaLeida(true);
+      } catch { /* sin permiso o sin red: queda lo que llegue por socket */ }
+      finally {
+        enVuelo = false;
+        if (otraVez && !cerrado) { otraVez = false; void cargarPendientes(); }
+      }
+    };
+
     const apiUrl = (import.meta.env.VITE_API_URL as string | undefined)
       ?.replace('/api', '') ?? window.location.origin;
 
@@ -113,7 +216,32 @@ export function useQROrderAlerts() {
         // fallback: sala legacy (sin multi-tenant)
         socket.emit('joinStation', 'mesero');
       }
+      // LOTE UX2-QR: aceptado o rechazado en otro equipo (qr_order_confirmed va a la estacion mesero)
+      socket.emit('joinStation', 'mesero');
+      // LOTE UX2-QR: al (re)conectar se piden los pendientes: lo que llego mientras el socket conectaba no vuelve a sonar
+      void cargarPendientes();
     });
+
+    // LOTE UX2-QR: mismo patron que la app mesero (UX3): al volver la red o el panel a primer plano, reconecta al tiro
+    // (disconnect + connect reinicia la espera de reintento) y el connect pide los pendientes; conectado, los pide aqui
+    const onBack = () => {
+      if (document.visibilityState === 'hidden' || cerrado) return;
+      if (!socket.connected) { socket.disconnect(); socket.connect(); return; }
+      void cargarPendientes();
+    };
+    window.addEventListener('online', onBack);
+    document.addEventListener('visibilitychange', onBack);
+    // LOTE UX2-QR: sondeo de respaldo por si el socket queda mudo; con el socket sano no duplica (se filtra por orderId)
+    const sondeo = setInterval(() => {
+      if (document.visibilityState === 'visible' && !cerrado) void cargarPendientes();
+    }, SONDEO_MS);
+
+    // LOTE UX2-QR: otro equipo lo acepto o rechazo, o expiro sin pago: se quita del aviso y de la cuenta
+    const quitar = (d: { orderId?: string }) => {
+      if (d?.orderId) setPendingOrders(prev => prev.filter(o => o.orderId !== String(d.orderId)));
+    };
+    socket.on('qr_order_confirmed', quitar);
+    socket.on('qr_order_cancelled', quitar);
 
     socket.on('new_qr_order', (order: QROrder) => {
       // Normalizar tipos numéricos al recibir el payload del WebSocket
@@ -140,6 +268,10 @@ export function useQROrderAlerts() {
     });
 
     return () => {
+      cerrado = true;
+      clearInterval(sondeo);
+      window.removeEventListener('online', onBack);
+      document.removeEventListener('visibilitychange', onBack);
       const tid = getTenantId();
       if (tid) {
         socket.emit('leaveTenantRoom', { tenantId: tid, room: 'mesero' });

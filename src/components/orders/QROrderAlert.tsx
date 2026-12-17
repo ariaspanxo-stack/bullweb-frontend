@@ -23,9 +23,11 @@ interface Props {
   order:    QROrder;
   onAccept: (orderId: string, deliveryFee?: number, estimatedMinutes?: number, deliveryFeeReason?: string) => void;
   onCancel: (orderId: string, reason?: string) => void;
+  /** LOTE UX2-QR: pedidos en espera; con mas de uno sale UN aviso "N pedidos nuevos" y se atienden de a uno */
+  pendientes?: number;
 }
 
-export function QROrderAlert({ order, onAccept, onCancel }: Props) {
+export function QROrderAlert({ order, onAccept, onCancel, pendientes = 1 }: Props) {
   const navigate = useNavigate();
   const [remaining,      setRemaining]      = useState(COUNTDOWN_SEC);
   const [isProcessing,   setIsProcessing]   = useState(false);
@@ -89,6 +91,13 @@ export function QROrderAlert({ order, onAccept, onCancel }: Props) {
             style={{ width: `${pct}%`, background: urgentColor }}
           />
         </div>
+
+        {/* LOTE UX2-QR: varios pendientes = un solo aviso con la cuenta */}
+        {pendientes > 1 && (
+          <div data-testid="qr-aviso-varios" className="px-5 pt-3 text-sm font-bold text-orange-400">
+            {pendientes} pedidos nuevos · atiende uno a la vez
+          </div>
+        )}
 
         {/* Header */}
         <div className="px-5 pt-5 pb-3 flex items-start justify-between gap-3">

@@ -85,14 +85,17 @@ export function MeseroPage() {
     clearOrder();
   }, [clearOrder]);
 
-  const handleSendKitchen = useCallback(async () => {
-    if (!selectedTable) return;
+  // LOTE UX3 MESAS: devuelve si el envio salio, para que "Enviar y cobrar" cobre solo despues de enviar
+  const handleSendKitchen = useCallback(async (): Promise<boolean> => {
+    if (!selectedTable) return false;
     try {
       await sendToKitchen(selectedTable.id);
       await refreshTables();
       toast.success('¡Orden enviada a cocina! 👨‍🍳');
+      return true;
     } catch (err: any) {
       toast.error(err.message ?? 'Error al enviar a cocina');
+      return false;
     }
   }, [selectedTable, sendToKitchen, refreshTables]);
 
@@ -162,6 +165,7 @@ export function MeseroPage() {
           onRemove={removeFromCart}
           onUpdateNote={updateNote}
           onSendKitchen={handleSendKitchen}
+          onReloadOrder={() => loadOrder(selectedTable.id)}
           onRequestBill={handleRequestBill}
           onRefresh={refreshTables}
           onSelectCategory={setSelectedCategory}

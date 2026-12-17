@@ -46,7 +46,8 @@ interface Props {
   onUpdateQty:   (index: number, qty: number) => void;
   onRemove:      (index: number) => void;
   onUpdateNote:  (index: number, note: string) => void;
-  onSendKitchen: () => void;
+  onSendKitchen: () => Promise<boolean> | void; // LOTE UX3 MESAS: true si el envio salio
+  onReloadOrder?: () => Promise<void> | void;    // LOTE UX3 MESAS: recarga el pedido del servidor tras enviar
   onRequestBill: () => void;   // mantenido por compatibilidad (no se usa en sheet)
   onRefresh:     () => void;
   // Callbacks — menú
@@ -62,7 +63,7 @@ export function MeseroOrderView({
   cart, newItems, cartTotal,
   activeOrder, loadingOrder, submitting,
   categories, products, allProducts, selectedCategory, loadingMenu,
-  onClose, onUpdateQty, onRemove, onUpdateNote, onSendKitchen, onRequestBill, onRefresh,
+  onClose, onUpdateQty, onRemove, onUpdateNote, onSendKitchen, onReloadOrder, onRequestBill, onRefresh,
   onSelectCategory, onAddProduct,
 }: Props) {
 
@@ -76,6 +77,24 @@ export function MeseroOrderView({
   const [showSplitSheet,    setShowSplitSheet]    = useState(false);
   const [showTransferSheet, setShowTransferSheet] = useState(false);
   const [showCheckout,      setShowCheckout]      = useState(false);
+  // LOTE UX3 MESAS: con items sin enviar, cobrar pide confirmar "Enviar y cobrar" (antes se cobraba solo lo enviado
+  // y lo no enviado se perdia al cerrar la mesa, con la hoja mostrando un total que no era el que se cobraba)
+  const [confirmarEnvio,    setConfirmarEnvio]    = useState(false);
+  const [enviandoCobro,     setEnviandoCobro]     = useState(false);
+  const pedirCobro = () => { if (newItems.length > 0) setConfirmarEnvio(true); else setShowCheckout(true); };
+  const enviarYCobrar = async () => {
+    if (enviandoCobro) return;
+    setEnviandoCobro(true);
+    try {
+      const ok = await onSendKitchen();
+      if (ok !== true) return;          // fallo el envio: el aviso lo da la pagina y no se cobra
+      await onReloadOrder?.();          // la hoja de cobro recibe el pedido y el total del servidor
+      setConfirmarEnvio(false);
+      setShowCheckout(true);
+    } finally {
+      setEnviandoCobro(false);
+    }
+  };
 
   // ── Pre-cuenta: envía directo a la impresora via Print Agent ──
   const handlePreCuenta = async () => {
@@ -300,7 +319,7 @@ export function MeseroOrderView({
           <button
             type="button"
             data-testid="mesero-cobrar"
-            onClick={() => setShowCheckout(true)}
+            onClick={pedirCobro}
             className="w-full min-h-[44px] px-4 py-2.5 bg-orange-500 hover:bg-orange-600 text-white rounded-2xl
                        flex items-center justify-center gap-2 active:scale-[0.98] transition-all text-sm font-semibold"
           >
@@ -583,7 +602,7 @@ export function MeseroOrderView({
         onPreCuenta={handlePreCuenta}
         onSplitBill={() => setShowSplitSheet(true)}
         onTransfer={() => setShowTransferSheet(true)}
-        onCharge={() => { setShowActionSheet(false); setShowCheckout(true); }}
+        onCharge={() => { setShowActionSheet(false); pedirCobro(); }}
         canCharge={canCharge}
         canSplit={canSplit}
         canTransfer={canTransfer}
@@ -650,6 +669,41 @@ export function MeseroOrderView({
       )}
 
       {/* ── LOTE 323: modal Agregar cliente (portal, z-100) ── */}
+      {/* ── LOTE UX3 MESAS: items sin enviar al cobrar (portal z-100) ── */}
+      {confirmarEnvio && createPortal(
+        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/50"
+             onClick={() => !enviandoCobro && setConfirmarEnvio(false)}>
+          <div data-testid="mesero-confirmar-envio" onClick={(e) => e.stopPropagation()}
+               className="w-full max-w-sm bg-white rounded-t-3xl sm:rounded-3xl p-5 space-y-4 text-slate-900">
+            <p className="text-lg font-black text-gray-800">
+              Hay {newItems.length} {newItems.length === 1 ? 'ítem' : 'ítems'} sin enviar
+            </p>
+            <p className="text-sm text-gray-600">
+              Se envían a cocina y después se cobra la mesa.
+            </p>
+            <button
+              type="button"
+              onClick={() => { void enviarYCobrar(); }}
+              disabled={enviandoCobro}
+              className="w-full min-h-[44px] px-4 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-2xl
+                         flex items-center justify-center gap-2 disabled:opacity-50 active:scale-[0.98] transition-all"
+            >
+              {enviandoCobro ? <Loader2 className="w-4 h-4 animate-spin" /> : <ChefHat className="w-4 h-4" />}
+              {enviandoCobro ? 'Enviando...' : 'Enviar y cobrar'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmarEnvio(false)}
+              disabled={enviandoCobro}
+              className="w-full min-h-[44px] px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold rounded-2xl disabled:opacity-50"
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>,
+        document.body,
+      )}
+
       {showAddCustomer && createPortal(
         <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/50" onClick={() => !custSaving && setShowAddCustomer(false)}>
           <div className="w-full sm:max-w-sm bg-white rounded-t-2xl sm:rounded-2xl p-5 space-y-4" onClick={e => e.stopPropagation()} role="dialog" aria-label="Agregar cliente">

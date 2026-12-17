@@ -7,14 +7,14 @@
 // - Al volver a primer plano: sin peticiones en vuelo repetidas (3 avisos seguidos = 1 en vuelo + 1 al terminar) y sin duplicados.
 import { test, expect, shot, goto, loginPanel, api, creds, pausaApi } from '../lib/base';
 import { spawnSync } from 'node:child_process';
-import { assertFlow, loadEnvFile, MARK, SANDBOX_SLUG, SANDBOX_TENANT_ID } from '../lib/guard';
+import { assertFlow, loadEnvFile, puerto, MARK, SANDBOX_SLUG, SANDBOX_TENANT_ID } from '../lib/guard'; // INTEGRACION-1218: puerto() del montaje
 
 const F = 'F24';
 const LIMITE_MS = 5000;
 const RETENCION_MS = 1500; // el socket sigue "conectando" este tiempo despues de enviar el pedido
 function psql(sql: string): string {
   const bin = loadEnvFile().E2E_PG_BIN ?? 'C:/Users/Francisco/bullweb_pgtest/pgsql/bin';
-  const r = spawnSync(`${bin}/psql.exe`, ['-h', '127.0.0.1', '-p', process.env.E2E_PG_PORT ?? '5433', '-U', 'postgres', '-d', 'bullweb_test', '-X', '-A', '-t', '-q', '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8' });
+  const r = spawnSync(`${bin}/psql.exe`, ['-h', '127.0.0.1', '-p', String(puerto(5433)), '-U', 'postgres', '-d', 'bullweb_test', '-X', '-A', '-t', '-q', '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`psql rc=${r.status}: ${(r.stderr ?? '').slice(0, 300)}`);
   return (r.stdout ?? '').trim();
 }

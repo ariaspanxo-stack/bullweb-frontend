@@ -154,8 +154,14 @@ test('F24 aviso QR: pedido enviado mientras el socket conecta suena en 5 s (3 co
       const t0 = await page.evaluate(() => Date.now());
       await expect.poll(() => reg.lista, { timeout: 130_000, intervals: [2000] }).toBe(1);
       await page.waitForTimeout(1500);
-      const osciladores = await page.evaluate((t) => ((window as any).__bwPitidos as number[]).filter((x) => x >= t).length, t0);
-      expect(osciladores, 'sin sonido: el pedido ya estaba en el aviso').toBe(0);
+      // El aviso ya repite el sonido cada 30 s con pedidos pendientes (Hotfix #168). El sondeo no debe sumar sonido:
+      // cada rafaga tiene 4 tonos (sin rafagas encimadas) y las rafagas van cada 30 s (ninguna fuera de ese ritmo).
+      const tonos = await page.evaluate((t) => ((window as any).__bwPitidos as number[]).filter((x) => x >= t), t0);
+      const rafagas: number[][] = [];
+      for (const x of tonos) { const u = rafagas[rafagas.length - 1]; if (u && x - u[u.length - 1] < 1000) u.push(x); else rafagas.push([x]); }
+      console.log(`[F24] sondeo: rafagas en la ventana ${rafagas.length}, tonos ${rafagas.map((r) => r.length).join('/')}, separaciones ms ${rafagas.slice(1).map((r, i) => r[0] - rafagas[i][0]).join(', ')}`);
+      for (const r of rafagas) expect(r.length, 'rafaga sin duplicar (4 tonos)').toBe(4);
+      for (let k = 1; k < rafagas.length; k++) expect(Math.abs(rafagas[k][0] - rafagas[k - 1][0] - 30000), 'rafagas solo cada 30 s').toBeLessThanOrEqual(1500);
       expect(reg.cuenta, 'sin GET online/count').toBe(0);
       await expect(page.getByRole('heading', { name: 'Nuevo pedido' })).toHaveCount(1);
       await expect(page.getByTestId('qr-aviso-varios')).toHaveCount(0);

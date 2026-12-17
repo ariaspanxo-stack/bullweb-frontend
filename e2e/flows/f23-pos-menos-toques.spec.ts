@@ -7,12 +7,12 @@
 // H03 tablet 1024: el menu lateral se oculta y queda oculto al recargar; los accesos de la portada se pueden ocultar.
 import { test, expect, shot, goto, loginPanel, api, creds, pausaApi } from '../lib/base';
 import { spawnSync } from 'node:child_process';
-import { assertFlow, loadEnvFile, MARK, SANDBOX_SLUG, SANDBOX_TENANT_ID } from '../lib/guard';
+import { assertFlow, loadEnvFile, puerto, MARK, SANDBOX_SLUG, SANDBOX_TENANT_ID } from '../lib/guard'; // INTEGRACION-1218: puerto() del montaje
 
 const F = 'F23';
 function psql(sql: string): string {
   const bin = loadEnvFile().E2E_PG_BIN ?? 'C:/Users/Francisco/bullweb_pgtest/pgsql/bin';
-  const r = spawnSync(`${bin}/psql.exe`, ['-h', '127.0.0.1', '-p', process.env.E2E_PG_PORT ?? '5433', '-U', 'postgres', '-d', 'bullweb_test', '-X', '-A', '-t', '-q', '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8' });
+  const r = spawnSync(`${bin}/psql.exe`, ['-h', '127.0.0.1', '-p', String(puerto(5433)), '-U', 'postgres', '-d', 'bullweb_test', '-X', '-A', '-t', '-q', '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`psql rc=${r.status}: ${(r.stderr ?? '').slice(0, 300)}`);
   return (r.stdout ?? '').trim();
 }

@@ -54,6 +54,7 @@ import {
   ShoppingBag,
   Percent,
   Sparkles,
+  LayoutGrid, // LOTE UX4-ALTA
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useIsSuperAdmin } from '@/hooks/useIsSuperAdmin';
@@ -133,6 +134,7 @@ const menuSections: MenuSection[] = [
           { name: 'Inventario', icon: Warehouse, path: '/inventory', permission: 'inventory.view' }, // HOTFIX 305 (B6-20): stock simple en Básico
         ]
       },
+      { name: 'Mesas',     icon: LayoutGrid, path: '/tables',   permission: 'tables.manage' }, // LOTE UX4-ALTA: /tables no tenia enlace
       { name: 'Clientes',  icon: Users,     path: '/customers', permission: 'customers.view', planRequired: 'TODO' },
       {
         name: 'Empleados', icon: UserCheck, path: '/employees', permission: 'employees.view',

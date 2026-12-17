@@ -59,10 +59,11 @@ interface BillingStatusResponse {
   inGrace?:     boolean;
   dueAt?:       string | null;
   payUntil?:    string | null;
+  daysToDue?:   number | null; // LOTE UX4-ALTA
 }
 
 interface SubscriptionNotice {
-  id:       'sub-grace' | 'sub-trial-expired' | 'sub-past-due';
+  id:       'sub-grace' | 'sub-trial-expired' | 'sub-past-due' | 'sub-trial-soft';
   severity: 'info' | 'urgent';
   title:    string;
   body:     string;
@@ -101,6 +102,16 @@ function buildSubscriptionNotices(data: BillingStatusResponse): SubscriptionNoti
       title: 'Tu prueba gratuita ha terminado',
       body:  `Activa tu plan ${label} para volver a operar con normalidad.`,
       cta:   'Continuar suscripción',
+    });
+  } else if (status === 'TRIAL' && trialActive && typeof data.daysToDue === 'number' && data.daysToDue >= 3) {
+    // LOTE UX4-ALTA: aviso suave de la prueba (no rojo, no bloquea). Con 2 dias o menos
+    // llega el aviso de cobro del servidor (BILLING_NOTICE).
+    out.push({
+      id: 'sub-trial-soft',
+      severity: 'info',
+      title: `Te quedan ${data.daysToDue} días de prueba`,
+      body:  'Puedes elegir tu plan cuando quieras.',
+      cta:   'Ver planes',
     });
   } else if (status === 'PAST_DUE') {
     out.push({

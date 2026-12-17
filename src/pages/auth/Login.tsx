@@ -51,13 +51,16 @@ export default function Login() {
   useEffect(() => { localStorage.removeItem('bw_session_closed'); }, []);
 
   // ── 2FA state ──
-  const [step,      setStep]      = useState<'credentials' | '2fa'>('credentials');
+  const [step,      setStep]      = useState<'credentials' | '2fa' | 'choose'>('credentials');
   const [tempToken, setTempToken] = useState('');
   const [code,      setCode]      = useState('');
+  // LOTE UX4-ALTA: locales para "Elige tu local" (correo personal en más de un local)
+  const [locales,   setLocales]   = useState<{ slug: string; name: string }[]>([]);
 
   const {
     register,
     handleSubmit,
+    getValues,
     formState: { errors }
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
@@ -67,12 +70,19 @@ export default function Login() {
     }
   });
 
-  const onSubmit = async (data: LoginFormData) => {
+  const onSubmit = async (data: LoginFormData, tenantSlug?: string) => {
     try {
       setIsLoading(true);
       setApiError('');
 
-      const result = await authService.login(data);
+      const result = await authService.login(tenantSlug ? { ...data, tenantSlug } : data);
+
+      // LOTE UX4-ALTA: el correo está en más de un local → "Elige tu local"
+      if ('chooseTenant' in result && result.chooseTenant) {
+        setLocales(result.locales);
+        setStep('choose');
+        return;
+      }
 
       // Detectar flujo 2FA
       if ('requiresTwoFactor' in result && result.requiresTwoFactor) {
@@ -146,8 +156,37 @@ export default function Login() {
             </div>
           )}
 
-          {/* ── PASO 2FA ── */}
-          {step === '2fa' ? (
+          {/* ── LOTE UX4-ALTA: ELIGE TU LOCAL ── */}
+          {step === 'choose' ? (
+            <div className="space-y-5">
+              <div className="text-center space-y-1">
+                <h2 className="text-xl font-black text-gray-800">Elige tu local</h2>
+                <p className="text-sm text-gray-500">Tu correo está en más de un local. ¿A cuál quieres entrar?</p>
+              </div>
+              <ul className="space-y-3">
+                {locales.map((l) => (
+                  <li key={l.slug}>
+                    <button
+                      type="button"
+                      disabled={isLoading}
+                      onClick={() => onSubmit(getValues(), l.slug)}
+                      className="w-full min-h-[48px] px-4 py-3 text-left font-bold text-gray-800 border-2 border-gray-200 rounded-xl hover:border-orange-400 hover:bg-orange-50 transition-colors disabled:opacity-50"
+                    >
+                      {l.name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                onClick={() => { setStep('credentials'); setLocales([]); }}
+                className="w-full min-h-[44px] text-sm text-gray-500 hover:text-gray-700 transition-colors"
+              >
+                ← Volver al inicio de sesión
+              </button>
+            </div>
+
+          ) : step === '2fa' ? (
             <div className="space-y-6">
               <div className="flex justify-center">
                 <div className="w-16 h-16 bg-orange-50 rounded-full flex items-center justify-center ring-4 ring-orange-100">
@@ -226,7 +265,7 @@ export default function Login() {
               )}
 
               {/* Formulario */}
-              <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+              <form onSubmit={handleSubmit((d) => onSubmit(d))}className="space-y-5">
                 {/* Email */}
                 <div>
                   <div className="relative">
@@ -236,7 +275,7 @@ export default function Login() {
                     <input
                       {...register('email')}
                       type="email"
-                      placeholder="turestaurante@bullwebchile.com"
+                      placeholder="tucorreo@ejemplo.cl"
                       className={`
                         w-full pl-10 pr-4 py-3 rounded-lg border
                         ${errors.email ? 'border-red-500' : 'border-gray-300'}
@@ -252,7 +291,7 @@ export default function Login() {
                     <p className="mt-1 text-sm text-red-600">{errors.email.message}</p>
                   )}
                   <p className="mt-1 text-xs text-blue-500 flex items-center gap-1">
-                    <span>💡</span> Usa tu email <span className="font-mono font-medium">@bullwebchile.com</span> para ingresar
+                    <span>💡</span> Usa tu correo o tu email <span className="font-mono font-medium">@bullwebchile.com</span>
                   </p>
                 </div>
 

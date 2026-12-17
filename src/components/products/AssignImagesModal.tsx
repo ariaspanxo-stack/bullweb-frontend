@@ -6,6 +6,10 @@ import { Image as ImageIcon, Loader2, X } from 'lucide-react';
 import { useToast } from '../Toast';
 import { adminService, type ImageLibraryJob, type ImageLibraryPreview } from '../../services/adminService';
 import { BTN_OUTLINE, BTN_PRIMARY } from './productsUi';
+import { useAuthStore } from '../../store/authStore'; // LOTE UX4-ALTA
+
+// LOTE UX4-ALTA: el dueno no ve costos internos ni errores del modelo; el superadmin sigue viendo el detalle.
+const ERROR_DUENO = 'No encontramos una imagen para este producto. Puedes subir tu propia foto.';
 
 interface Props { isOpen: boolean; onClose: () => void; onDone?: () => void }
 
@@ -13,6 +17,7 @@ const fmtClp = (n: number) => `$${Math.round(n).toLocaleString('es-CL')}`;
 
 export const AssignImagesModal: React.FC<Props> = ({ isOpen, onClose, onDone }) => {
   const toast = useToast();
+  const isSuperAdmin = useAuthStore(s => s.isSuperAdmin); // LOTE UX4-ALTA
   const [vista, setVista] = useState<ImageLibraryPreview | null>(null);
   const [cargando, setCargando] = useState(false);
   const [job, setJob] = useState<ImageLibraryJob | null>(null);
@@ -74,12 +79,12 @@ export const AssignImagesModal: React.FC<Props> = ({ isOpen, onClose, onDone }) 
                 <b>{vista.sinFoto}</b> productos sin foto: <b>{vista.desdeBiblioteca}</b> desde la biblioteca
                 {vista.aGenerar > 0 && <>, <b>{vista.aGenerar}</b> {vista.aGenerar === 1 ? 'imagen' : 'imágenes'} a generar para {vista.conImagenNueva} productos</>}.
               </p>
-              <p className="text-base">Costo estimado: <b>{fmtClp(vista.costoClp)}</b></p>
+              {isSuperAdmin && <p className="text-base">Costo estimado: <b>{fmtClp(vista.costoClp)}</b></p>}
               {vista.sinFamilia > 0 && (
                 <p className="text-sm text-[#64748B]">{vista.sinFamilia} sin imagen sugerida (quedan como están): {vista.sinFamiliaProductos.slice(0, 8).join(', ')}{vista.sinFamiliaProductos.length > 8 ? '…' : ''}</p>
               )}
               {vista.trial && (
-                <p className="text-sm text-[#64748B]">Período de prueba: {vista.trial.usadas} de {vista.trial.tope} imágenes generadas usadas.{vista.bloqueadasPorTope > 0 ? ` ${vista.bloqueadasPorTope} productos quedan sin imagen por el tope.` : ''}</p>
+                <p className="text-sm text-[#64748B]">Durante la prueba puedes crear hasta {vista.trial.tope} imágenes nuevas (llevas {vista.trial.usadas}).{vista.bloqueadasPorTope > 0 ? ` ${vista.bloqueadasPorTope} productos quedan sin imagen por ese límite.` : ''}</p>
               )}
             </div>
           )}
@@ -91,7 +96,7 @@ export const AssignImagesModal: React.FC<Props> = ({ isOpen, onClose, onDone }) 
               {job.errores.length > 0 && (
                 <div className="rounded-xl border border-gray-200 bg-slate-50 p-3 text-sm max-h-40 overflow-y-auto">
                   <p className="font-bold mb-1">Con error ({job.errores.length}):</p>
-                  {job.errores.map((e, i) => <p key={i}>{e.producto}: {e.error}</p>)}
+                  {job.errores.map((e, i) => <p key={i}>{e.producto}: {isSuperAdmin ? e.error : ERROR_DUENO}</p>)}
                 </div>
               )}
             </div>

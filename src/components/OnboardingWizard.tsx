@@ -147,7 +147,7 @@ function StepMesas({ onNext }: { onNext: () => void }) {
         </div>
         <p className="text-sm text-gray-500 mt-3">
           Puedes agregar, quitar o reorganizar mesas desde
-          <strong> Configuración → Mesas</strong> cuando quieras.
+          <strong> Gestión → Mesas</strong> (menú lateral) cuando quieras.
         </p>
       </div>
       <button

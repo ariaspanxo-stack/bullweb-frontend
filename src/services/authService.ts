@@ -3,6 +3,7 @@ import api from './api';
 export interface LoginCredentials {
   email: string;
   password: string;
+  tenantSlug?: string; // LOTE UX4-ALTA: local elegido cuando el correo personal está en más de uno
 }
 
 export interface User {
@@ -22,8 +23,14 @@ export interface TwoFactorRequired {
   tempToken: string;
 }
 
+// LOTE UX4-ALTA: correo personal en más de un local
+export interface ChooseTenantRequired {
+  chooseTenant: true;
+  locales: { slug: string; name: string }[];
+}
+
 class AuthService {
-  async login(credentials: LoginCredentials): Promise<LoginResponse | TwoFactorRequired> {
+  async login(credentials: LoginCredentials): Promise<LoginResponse | TwoFactorRequired | ChooseTenantRequired> {
     try {
       console.log('[AUTH] Enviando credenciales:', { email: credentials.email });
       
@@ -39,7 +46,12 @@ class AuthService {
         console.log('[AUTH] Formato detectado: 2FA REQUERIDO');
         return { requiresTwoFactor: true as const, tempToken: data.tempToken };
       }
-      
+
+      // LOTE UX4-ALTA: el correo personal está en más de un local
+      if (data?.chooseTenant && Array.isArray(data?.locales)) {
+        return { chooseTenant: true as const, locales: data.locales };
+      }
+
       let token: string;
       let user: any;
       

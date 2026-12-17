@@ -72,6 +72,8 @@ export const useAuthStore = create<AuthState>()(
        * Cerrar sesión
        */
       logout: (reason?: 'shift_expired' | 'manual') => {
+        // LOTE UX3 (F1): aviso a los hooks con socket o peticiones en vuelo (useTableRequestAlerts) para que corten antes de limpiar
+        if (typeof window !== 'undefined') window.dispatchEvent(new Event('bw:logout'));
         if (reason === 'shift_expired') {
           localStorage.setItem('bw_session_expired', '1');
         } else {

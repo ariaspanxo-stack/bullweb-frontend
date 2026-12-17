@@ -691,6 +691,8 @@ async function fetchWithRefresh(
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   const runWithSignal = () => fetchFn({ signal: controller.signal });
+  // LOTE UX3 (F1): token con el que sale la peticion (getAuthHeaders lo lee en el mismo instante)
+  const tokenAlEnviar = typeof window !== 'undefined' ? localStorage.getItem('bullweb_token') : null;
 
   try {
     const res = await runWithSignal();
@@ -729,6 +731,12 @@ async function fetchWithRefresh(
 
     // HOTFIX 307 (E2E-H1): el 401 de login o 2FA es una clave o codigo incorrecto, no una sesion vencida: lo informa la pantalla
     if (/\/auth\/(login|2fa\/verify)$/.test(new URL(res.url, window.location.origin).pathname)) {
+      return res;
+    }
+
+    // LOTE UX3 (F1): 401 de una peticion hecha con un token que ya no es el actual (sesion cerrada o cambiada mientras volaba):
+    // se ignora. No fuerza logout ni recarga: si no, podia recargar la pantalla de ingreso mientras se llenaba.
+    if (tokenAlEnviar !== localStorage.getItem('bullweb_token')) {
       return res;
     }
 

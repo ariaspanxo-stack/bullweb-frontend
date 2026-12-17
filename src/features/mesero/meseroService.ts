@@ -248,6 +248,16 @@ export const meseroService = {
     await waiterFetch(`/waiter/tables/${tableId}/close`, { method: 'DELETE' });
   },
 
+  // LOTE UX3 (#3): tras la hoja de cobro, confirma si el pedido quedo pagado (cobro) o no (cerrar sin cobrar,
+  // pedir la cuenta); el mas reciente de la mesa va primero. Devuelve null si no esta pagado (lanza si falla la consulta).
+  getPaidOrder: async (orderId: string, tableId: string): Promise<{ id: string; total: number } | null> => {
+    const p = new URLSearchParams({ status: 'PAID', tableId, page: '1', perPage: '10' });
+    const r = await waiterFetch(`/waiter/orders?${p}`);
+    const list: any[] = Array.isArray(r?.orders) ? r.orders : [];
+    const o = list.find(x => x?.id === orderId);
+    return o ? { id: String(o.id), total: Number(o.total) || 0 } : null;
+  },
+
   // ── Solicitar impresión de boleta (waiter JWT) ────────────
   // LOTE 323 (B3-04): kind 'precuenta' (pre-cuenta) o 'receipt' (boleta); responde cuantos trabajos se encolaron
   printReceipt: async (orderId: string, kind: 'precuenta' | 'receipt' = 'receipt'): Promise<{ queued: number; trigger: string }> => {

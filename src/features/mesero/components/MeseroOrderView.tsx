@@ -14,6 +14,7 @@ import { MeseroSplitSheet }    from './MeseroSplitSheet';
 import { MeseroTransferSheet } from './MeseroTransferSheet';
 import { MeseroCheckout }      from './MeseroCheckout';
 import { MeseroModifiers }     from './MeseroModifiers';
+import { MeseroCobrado }       from './MeseroCobrado'; // LOTE UX3 (#3)
 import { useWaiterPermission } from '../hooks/useWaiterPermission';
 import { meseroService } from '../meseroService';
 import toast from 'react-hot-toast'; // LOTE 323 (B3-04)
@@ -87,6 +88,22 @@ export function MeseroOrderView({
   const canCharge   = useWaiterPermission('charge');
   const canSplit    = useWaiterPermission('split_bill');
   const canTransfer = useWaiterPermission('transfer_table');
+  const canPrint    = useWaiterPermission('print_receipt'); // LOTE UX3 (#3)
+
+  // LOTE UX3 (#3): tras la hoja de cobro, si el pedido quedo pagado se muestra el comprobante con Imprimir boleta;
+  // si no (cerrar sin cobrar, pedir la cuenta) se cierra la mesa como antes. La hoja de cobro no se toca.
+  const [cobrado, setCobrado] = useState<{ orderId: string; total: number } | null>(null);
+  const handleCheckoutDone = async () => {
+    const orderId = activeOrder?.id as string | undefined;
+    setShowCheckout(false);
+    onRefresh();
+    if (!orderId || !table?.id) { onClose(); return; }
+    try {
+      const paid = await meseroService.getPaidOrder(orderId, table.id);
+      if (paid) { setCobrado({ orderId: paid.id, total: paid.total || cartTotal }); return; }
+    } catch { /* sin confirmacion de pago: se cierra como antes */ }
+    onClose();
+  };
 
   // ── LOTE 323: Agregar cliente (telefono + nombre, se liga al pedido abierto) ──
   const canEditOrder = useWaiterPermission('edit_order');
@@ -329,7 +346,7 @@ export function MeseroOrderView({
             autoCapitalize="off"
             spellCheck={false}
             inputMode="search"
-            className="w-full pl-9 pr-4 py-2 bg-gray-100 rounded-xl text-sm
+            className="w-full min-h-[44px] pl-9 pr-4 py-2 bg-gray-100 rounded-xl text-sm
                        focus:outline-none focus:ring-2 focus:ring-orange-400"
           />
         </div>
@@ -342,7 +359,7 @@ export function MeseroOrderView({
             <button
               key={cat.id}
               onClick={() => onSelectCategory(cat.id)}
-              className={`flex-shrink-0 min-h-[36px] px-4 py-1.5 rounded-full text-sm font-medium transition-colors
+              className={`flex-shrink-0 min-h-[44px] px-4 py-1.5 rounded-full text-sm font-medium transition-colors
                 ${selectedCategory === cat.id
                   ? 'bg-orange-500 text-white'
                   : 'bg-gray-100 text-gray-600'
@@ -525,7 +542,7 @@ export function MeseroOrderView({
           <div className={`
             flex-col border-r border-gray-100 bg-white
             ${activeTab === 'order' ? 'flex' : 'hidden'}
-            md:flex md:w-[40%]
+            w-full min-w-0 md:flex md:w-[40%]
           `}>
             {orderColumn}
           </div>
@@ -534,7 +551,7 @@ export function MeseroOrderView({
           <div className={`
             flex-col bg-gray-50
             ${activeTab === 'menu' ? 'flex' : 'hidden'}
-            md:flex md:flex-1
+            w-full min-w-0 md:flex md:flex-1 md:w-auto
           `}>
             {menuColumn}
           </div>
@@ -585,8 +602,19 @@ export function MeseroOrderView({
         }))}
         total={cartTotal}
         onClose={() => setShowCheckout(false)}
-        onSuccess={() => { setShowCheckout(false); onRefresh(); onClose(); }}
+        onSuccess={() => { void handleCheckoutDone(); }}
       />
+
+      {/* ── LOTE UX3 (#3): comprobante tras cobrar (portal z-100) ── */}
+      {cobrado && (
+        <MeseroCobrado
+          orderId={cobrado.orderId}
+          tableNum={table?.number ?? ''}
+          total={cobrado.total}
+          canPrint={canPrint}
+          onDone={() => { setCobrado(null); onClose(); }}
+        />
+      )}
 
       {/* ── Modal modificadores ── */}
       {pendingProduct && (

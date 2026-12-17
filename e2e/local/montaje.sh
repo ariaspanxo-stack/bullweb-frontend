@@ -13,11 +13,27 @@ q() { "$PGB/psql.exe" -h 127.0.0.1 -p "$PGP" -U postgres -d bullweb_test -X -A -
 HQ=$(sed -n '/^HQ="/,/subscriptions s))"$/p' "$D/_288b_bateria_local.sh" | sed -e '1s/^HQ="//' -e '$s/"$//' -e 's/[\]"/"/g')
 # netstat desde Git Bash no siempre lista 4299: se pregunta por PowerShell. Los procesos se detienen por linea de comando (ver memoria del montaje).
 listeners() { powershell.exe -NoProfile -Command "(Get-NetTCPConnection -State Listen -LocalPort $1 -ErrorAction SilentlyContinue).OwningProcess" | tr -d '\r' | sort -u | grep -v '^0$'; }
-detener() { if [ "$BEP" != "4299" ]; then for p in $BEP $FEP $GSP $CSP $MSP; do for pid in $(listeners "$p"); do powershell.exe -NoProfile -Command "Stop-Process -Id $pid -Force -ErrorAction SilentlyContinue" > /dev/null 2>&1; done; done; return; fi; powershell.exe -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { \$_.Name -in 'node.exe','cmd.exe','nohup.exe' -and \$_.CommandLine -match 'dist/server\.js|_mpa_mp_simulado|_314_google_simulado|_copiloto_simulado|vite.*preview.*vite\.e2e\.config' } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force -ErrorAction SilentlyContinue }" > /dev/null 2>&1; }
+# HOTFIX-UX1-2: registro de PID por ventana. run.mjs pasa E2E_VENTANA (su carpeta frontend) y E2E_REGISTRO (archivo en su e2e/.run).
+# up anota el dueno en $RUN/.e2e_dueno, el PID de postgres y el T0; run.mjs anota los PID que lanza. down solo actua si el dueno es esta ventana,
+# detiene solo los PID anotados (con su arbol, y solo si la linea de comando sigue siendo la del montaje) y solo detiene el postgres que esta ventana arranco.
+VENTANA="${E2E_VENTANA:-}"; REG="${E2E_REGISTRO:-}"; DUENO="$RUN/.e2e_dueno"
+# INTEGRACION-1218: el patron cubre tambien los lanzamientos con puertos propios de UX2-COBRO (dist\server.js, -e require(E2E_SIM_FILE), preview_propio.config)
+PATRON='dist[/\\]server\.js|_mpa_mp_simulado|_314_google_simulado|_copiloto_simulado|E2E_SIM_FILE|vite.*preview.*(vite\.e2e\.config|preview_propio\.config)'
+pids_propios() { grep -E '^pid=[0-9]+' "$REG" 2>/dev/null | sed -E 's/^pid=([0-9]+).*/\1/' | sort -u | tr '\n' ',' | sed 's/,$//'; }
+detener() {
+  local P; P=$(pids_propios)
+  powershell.exe -NoProfile -Command "\$n = 0; foreach (\$p in @($P)) { \$x = Get-CimInstance Win32_Process -Filter ('ProcessId=' + \$p) -ErrorAction SilentlyContinue; if (\$x -and \$x.Name -in 'node.exe','cmd.exe' -and \$x.CommandLine -match '$PATRON') { taskkill /PID \$p /T /F 2>&1 | Out-Null; \$n++ } }; 'pids_propios_detenidos=' + \$n + ' de ' + @($P).Count; 'procesos_ajenos_intactos=' + @(Get-CimInstance Win32_Process | Where-Object { \$_.Name -in 'node.exe','cmd.exe' -and \$_.CommandLine -match '$PATRON' }).Count" | tr -d '\r'
+}
 if [ "$MODE" = "up" ]; then
+  if [ -z "$VENTANA" ] || [ -z "$REG" ]; then echo "== falta E2E_VENTANA o E2E_REGISTRO (montaje.sh se llama desde run.mjs): ABORTADO"; exit 1; fi
   if [ -n "$(listeners $BEP)" ] || [ -n "$(listeners $FEP)" ]; then echo "== puertos $BEP/$FEP ocupados: ABORTADO"; exit 1; fi
+  if [ -n "$(listeners $PGP)" ]; then echo "== postgres $PGP ya esta arriba (otra ventana o montaje previo): ABORTADO SIN TOCARLO"; exit 1; fi
+  if [ -f "$DUENO" ]; then echo "== montaje anotado a otra ventana ($(cat "$DUENO")): ABORTADO"; exit 1; fi
+  : > "$REG"; echo "ventana=$VENTANA" >> "$REG"; echo "$VENTANA" > "$DUENO"
   "$PGB/pg_ctl.exe" -D "$PGD" -l "$PGD/../pg.log" -o "-p $PGP" start -w > /dev/null 2>&1 < /dev/null; echo "== postgres rc=$?"
+  echo "pg_pid=$(head -1 "$PGD/postmaster.pid" | tr -d '\r')" >> "$REG"
   if [ "$(q -c "SELECT current_database()")" != "bullweb_test" ]; then echo "== BD inesperada: ABORTADO"; exit 1; fi
+  echo "t0=$(q -c "SELECT now()")" >> "$REG"
   if [ "$(q -c "SELECT count(*) FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'trackStock'")" != "0" ]; then echo "== bullweb_test YA TIENE la migracion 288b: ABORTADO SIN TOCAR NADA"; exit 1; fi
   q -c "$HQ" > "$H0F"; echo "HUELLA ANTES E2E: $(cat "$H0F")"
   q -c "ALTER DATABASE bullweb_test SET timezone TO 'UTC'"
@@ -76,8 +92,10 @@ if [ "$MODE" = "up" ]; then
   exit 0
 fi
 if [ "$MODE" = "down" ]; then
-  detener; sleep 3; detener; sleep 2
+  if [ -z "$VENTANA" ] || [ ! -f "$DUENO" ] || [ "$(cat "$DUENO")" != "$VENTANA" ]; then echo "== el montaje no es de esta ventana (dueno: $(cat "$DUENO" 2>/dev/null || echo sin_anotar)): ABORTADO SIN TOCAR NADA"; exit 1; fi
+  detener; sleep 3
   echo "listeners_$BEP=$(listeners $BEP | wc -l) listeners_$FEP=$(listeners $FEP | wc -l)"
+  for PT in $BEP $FEP $GSP $CSP $MSP; do for L in $(listeners $PT); do echo "AVISO puerto $PT sigue con PID $L, no anotado por esta ventana: no se toca"; done; done
   if [ -f "$RUN/.e2e_horas" ]; then H=$(cat "$RUN/.e2e_horas"); if [ "$H" = "NULL" ]; then q -c "UPDATE tenants SET \"cartaBusinessHours\" = NULL WHERE id = '6c9d34d2-29d0-4094-93a8-9abd1f5c9568'"; else q -c "UPDATE tenants SET \"cartaBusinessHours\" = '$H'::jsonb WHERE id = '6c9d34d2-29d0-4094-93a8-9abd1f5c9568'"; fi; rm -f "$RUN/.e2e_horas"; echo "horas devueltas"; fi
   if [ "$(q -c "SELECT count(*) FROM information_schema.columns WHERE table_name = 'payments' AND column_name = 'idempotencyKey'")" != "0" ]; then q -f "$D/_ux2c_rollback.sql" > /dev/null; echo "rc_rollback_ux2c=$?"; fi # LOTE UX2-COBRO
   if [ "$(q -c "SELECT count(*) FROM information_schema.tables WHERE table_name = 'image_library'")" != "0" ]; then q -f "$D/_338_rollback.sql" > /dev/null; echo "rc_rollback_338=$?"; fi # LOTE 338
@@ -101,7 +119,9 @@ if [ "$MODE" = "down" ]; then
   [ -e "$WORK/node_modules" ] && MSYS_NO_PATHCONV=1 cmd /c rmdir "$(cygpath -w "$WORK/node_modules")"
   if [ -e "$WORK/node_modules" ]; then echo "junction sigue: carpeta temporal NO borrada"; else rm -rf "$WORK"; fi
   rm -f "$H0F"
-  "$PGB/pg_ctl.exe" -D "$PGD" stop -m fast > /dev/null; echo "postgres detenido rc=$?"
+  PGPID=$(grep -E '^pg_pid=' "$REG" 2>/dev/null | cut -d= -f2); PGA=$(head -1 "$PGD/postmaster.pid" 2>/dev/null | tr -d '\r')
+  if [ -n "$PGPID" ] && [ "$PGPID" = "$PGA" ]; then "$PGB/pg_ctl.exe" -D "$PGD" stop -m fast > /dev/null; echo "postgres detenido rc=$?"; else echo "postgres NO detenido: PID $PGA no es el que arranco esta ventana ($PGPID)"; fi
+  rm -f "$DUENO" "$REG"
   echo "listeners_$PGP=$(listeners $PGP | wc -l) backend_node_modules=$(ls "$BE/node_modules" | wc -l)"
   exit 0
 fi

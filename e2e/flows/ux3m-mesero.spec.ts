@@ -8,7 +8,7 @@ import { test, expect, chromium, type Page } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { guardContext, api, loginPanel, goto, pausaApi } from '../lib/base';
-import { creds, SANDBOX_SLUG } from '../lib/guard';
+import { creds, puerto, SANDBOX_SLUG } from '../lib/guard'; // INTEGRACION-1218: puerto() del montaje propio
 
 const OUT = process.env.UX3M_OUT ?? 'C:/Users/Francisco/wt_ux3m/_auditoria/evidencia/_ux3m/pantalla';
 mkdirSync(OUT, { recursive: true });
@@ -127,7 +127,7 @@ test('UX3M mesero 390/360 + KDS 1080p + reconexion', async () => {
   const c = creds();
   const browser = await chromium.launch();
   const viol: string[] = [];
-  const nuevo = async (opts: any) => { const ctx = await browser.newContext({ baseURL: 'http://127.0.0.1:5175', locale: 'es-CL', timezoneId: 'America/Santiago', serviceWorkers: 'block', ...opts }); await guardContext(ctx, viol); return ctx; };
+  const nuevo = async (opts: any) => { const ctx = await browser.newContext({ baseURL: `http://127.0.0.1:${puerto(5175)}`, locale: 'es-CL', timezoneId: 'America/Santiago', serviceWorkers: 'block', ...opts }); await guardContext(ctx, viol); return ctx; };
 
   const ctxPanel = await nuevo({ viewport: { width: 1366, height: 900 } });
   const panel = await ctxPanel.newPage(); vigilar(panel, 'panel');
@@ -589,7 +589,7 @@ test('UX3M pedido sin conexion se ve en la mesa en 5 s o menos', async () => {
   const browser = await chromium.launch();
   const viol: string[] = [];
   const A: any = { inicio: new Date().toISOString(), corte_s: Number(process.env.UX3M_CORTE_S ?? 62) };
-  const nuevo = async (opts: any) => { const ctx = await browser.newContext({ baseURL: 'http://127.0.0.1:5175', locale: 'es-CL', timezoneId: 'America/Santiago', serviceWorkers: 'block', ...opts }); await guardContext(ctx, viol); return ctx; };
+  const nuevo = async (opts: any) => { const ctx = await browser.newContext({ baseURL: `http://127.0.0.1:${puerto(5175)}`, locale: 'es-CL', timezoneId: 'America/Santiago', serviceWorkers: 'block', ...opts }); await guardContext(ctx, viol); return ctx; };
   const aborta = (que: string) => (e: any) => { throw new Error(`ABORTA: ${que}: ${String(e?.message ?? e).replace(/\u001b\[[0-9;]*m/g, '').slice(0, 200)}`); };
   try {
     const panel = await (await nuevo({ viewport: { width: 1366, height: 900 } })).newPage();

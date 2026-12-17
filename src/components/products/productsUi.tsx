@@ -52,10 +52,11 @@ export function marginTone(percent: number): string {
   return 'text-[#0F172A]';
 }
 
-/** A9: badge ámbar cuando el costo es 0 — nunca se muestra "margen 100%" */
-export const NoCostBadge: React.FC<{ text?: string }> = ({ text = 'Sin costo cargado' }) => (
-  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[13px] font-bold">
-    ⚠ {text}
+/** A9: badge cuando el costo es 0 — nunca se muestra "margen 100%".
+ *  LOTE UX4-B (#12): tono neutro y sin ⚠ (a un dueño nuevo le asustaba en todos sus productos importados). */
+export const NoCostBadge: React.FC<{ text?: string }> = ({ text = 'Costo sin cargar' }) => (
+  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F1F5F9] text-[#475569] text-[13px] font-bold">
+    {text}
   </span>
 );
 

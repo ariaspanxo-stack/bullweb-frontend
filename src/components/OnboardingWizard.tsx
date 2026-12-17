@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom'; // LOTE UX4-B (#15): modal por portal con z-100
 import { useNavigate } from 'react-router-dom';
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
@@ -298,28 +299,43 @@ function StepPrimerProducto({ onNext, onSkip }: { onNext: () => void; onSkip: ()
   );
 }
 
-function StepListo({ onFinish, finishing }: { onFinish: () => void; finishing: boolean }) {
+// LOTE UX4-B (#6): el final del wizard es una guia de primeros pasos con enlaces (antes: 3 checks fijos).
+const PRIMEROS_PASOS: { titulo: string; detalle: string; ruta: string }[] = [
+  { titulo: 'Sube tu carta',         detalle: 'En Productos → Importar carta (Excel, PDF o foto), o crea tus productos uno a uno.', ruta: '/products' },
+  { titulo: 'Ponle fotos',           detalle: 'En Productos → Asignar imágenes, para los productos que no tienen foto.',            ruta: '/products' },
+  { titulo: 'Imprime tu QR',         detalle: 'En Carta QR: tus clientes ven la carta y piden desde la mesa.',                     ruta: '/carta-qr' },
+  { titulo: 'Crea a tu mesero',      detalle: 'En Empleados, para que tome pedidos con la App Mesero.',                            ruta: '/employees' },
+  { titulo: 'Revisa tus horarios',   detalle: 'En Carta QR → Horarios: la carta solo recibe pedidos con el local abierto.',        ruta: '/carta-qr' },
+  { titulo: 'Conecta Mercado Pago',  detalle: 'En Configuración → Pagos, para cobrar en línea los pedidos de la carta.',            ruta: '/settings/pagos' },
+];
+
+function StepListo({ onFinish, finishing }: { onFinish: (ruta?: string) => void; finishing: boolean }) {
   return (
-    <div className="text-center space-y-6 max-w-md mx-auto">
-      <div className="text-6xl">🚀</div>
+    <div className="text-center space-y-5 max-w-md mx-auto">
       <h2 className="text-2xl font-bold text-gray-900">¡Tu restaurante está listo!</h2>
-      <p className="text-gray-600">Ya puedes empezar a tomar pedidos con BullWeb Chile.</p>
-      <div className="bg-gray-50 rounded-xl p-5 text-left space-y-2 border border-gray-200">
-        {[
-          'Mesas configuradas',
-          'Sistema POS activo',
-          'Listo para vender',
-        ].map(item => (
-          <div key={item} className="flex items-center gap-2 text-gray-700">
-            <span className="text-green-500 font-bold">✅</span>
-            <span>{item}</span>
-          </div>
+      <p className="text-gray-600">Estos son tus primeros pasos. Puedes hacerlos ahora o cuando quieras.</p>
+      <ol className="text-left space-y-2">
+        {PRIMEROS_PASOS.map((p, i) => (
+          <li key={p.titulo}>
+            <button
+              type="button"
+              onClick={() => onFinish(p.ruta)}
+              disabled={finishing}
+              className="w-full min-h-[44px] flex items-start gap-3 text-left rounded-xl border border-gray-200 bg-gray-50 hover:border-orange-300 hover:bg-orange-50 px-4 py-2.5 transition-colors disabled:opacity-60"
+            >
+              <span className="flex-shrink-0 w-6 h-6 rounded-full bg-orange-500 text-white text-sm font-bold flex items-center justify-center">{i + 1}</span>
+              <span className="flex-1">
+                <span className="block font-semibold text-gray-900">{p.titulo}</span>
+                <span className="block text-sm text-gray-600">{p.detalle}</span>
+              </span>
+            </button>
+          </li>
         ))}
-      </div>
+      </ol>
       <button
-        onClick={onFinish}
+        onClick={() => onFinish()}
         disabled={finishing}
-        className="inline-flex items-center gap-2 px-8 py-3 bg-orange-500 hover:bg-orange-600 disabled:bg-gray-300 text-white font-semibold rounded-xl text-lg transition-colors shadow-md"
+        className="inline-flex items-center gap-2 min-h-[44px] px-8 py-3 bg-orange-500 hover:bg-orange-600 disabled:bg-gray-300 text-white font-semibold rounded-xl text-lg transition-colors shadow-md"
       >
         {finishing ? 'Abriendo…' : '¡Ir al sistema! →'}
       </button>
@@ -329,25 +345,29 @@ function StepListo({ onFinish, finishing }: { onFinish: () => void; finishing: b
 
 // ─── Barra de progreso ────────────────────────────────────────────────────────
 
-function ProgressBar({ step }: { step: number }) {
+// LOTE UX4-B (#6): cuenta solo los pasos que la dueña ve (antes partia en "Paso 3 de 5 · 50%" si el nombre venia del registro).
+function ProgressBar({ step, pasos }: { step: number; pasos: number[] }) {
+  const idx   = Math.max(0, pasos.indexOf(step));
+  const total = Math.max(1, pasos.length);
+  const pct   = total > 1 ? Math.round((idx / (total - 1)) * 100) : 100;
   return (
     <div className="w-full max-w-sm mx-auto mb-8">
       <div className="flex justify-between items-center mb-2">
-        <span className="text-sm text-gray-500">Paso {step + 1} de {TOTAL_STEPS + 1}</span>
-        <span className="text-sm text-gray-500">{Math.round(((step) / TOTAL_STEPS) * 100)}%</span>
+        <span className="text-sm text-gray-500">Paso {idx + 1} de {total}</span>
+        <span className="text-sm text-gray-500">{pct}%</span>
       </div>
       <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
         <div
           className="h-full bg-orange-500 rounded-full transition-all duration-500"
-          style={{ width: `${(step / TOTAL_STEPS) * 100}%` }}
+          style={{ width: `${pct}%` }}
         />
       </div>
       <div className="flex justify-between mt-1">
-        {Array.from({ length: TOTAL_STEPS + 1 }, (_, i) => (
+        {pasos.map((_, i) => (
           <div
             key={i}
             className={`w-3 h-3 rounded-full transition-colors ${
-              i <= step ? 'bg-orange-500' : 'bg-gray-300'
+              i <= idx ? 'bg-orange-500' : 'bg-gray-300'
             }`}
           />
         ))}
@@ -362,6 +382,7 @@ export default function OnboardingWizard() {
   const navigate                    = useNavigate();
   const [visible, setVisible]       = useState(false);
   const [step, setStep]             = useState(0);
+  const [firstStep, setFirstStep]   = useState(0); // LOTE UX4-B: primer paso que se mostro (para la barra)
   const [saving, setSaving]         = useState(false);
   const [finishing, setFinishing]   = useState(false);
   const [checked, setChecked]       = useState(false);
@@ -393,6 +414,7 @@ export default function OnboardingWizard() {
           } catch { /* silencioso — si falla, se mantiene el flujo original */ }
 
           setStep(startStep);
+          setFirstStep(Math.min(startStep, TOTAL_STEPS));
           setVisible(true);
 
           // Detectar si el tenant ya tiene productos pre-cargados (el backend crea 3 demo).
@@ -429,25 +451,31 @@ export default function OnboardingWizard() {
   };
 
   // Cerrar wizard y marcar como completo
-  const handleFinish = async () => {
+  // LOTE UX4-B (#6): cada primer paso del final lleva a su pantalla; el boton principal sigue yendo a /restaurant.
+  const handleFinish = async (ruta: string = '/restaurant') => {
     setFinishing(true);
     try {
       await apiPut('/onboarding/complete', {});
     } catch { /* silencioso */ }
     setVisible(false);
-    navigate('/restaurant', { replace: true });
+    navigate(ruta, { replace: true });
   };
 
   if (!checked || !visible) return null;
 
-  return (
+  // Pasos que la dueña ve, desde el primero mostrado (el 3 se salta si ya hay productos)
+  const pasos = Array.from({ length: TOTAL_STEPS - firstStep + 1 }, (_, i) => firstStep + i)
+    .filter(s => !(s === 3 && hasProducts && step !== 3));
+
+  // LOTE UX4-B (#15): por portal en document.body con z-100 (antes overlay z-9999 dentro de #root)
+  return createPortal(
     // Overlay: cubre toda la pantalla, no se puede cerrar con ESC o clic fuera
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm px-4"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm px-4 py-4 overflow-y-auto"
       onKeyDown={e => e.stopPropagation()}
     >
       {/* Tarjeta del wizard */}
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-8 relative animate-in fade-in slide-in-from-bottom-4 duration-300">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 sm:p-8 my-auto relative animate-in fade-in slide-in-from-bottom-4 duration-300">
         {/* Logo / marca */}
         <div className="text-center mb-2">
           <span className="text-xs font-bold uppercase tracking-widest text-orange-500 bg-orange-50 px-3 py-1 rounded-full">
@@ -456,7 +484,7 @@ export default function OnboardingWizard() {
         </div>
 
         {/* Barra de progreso */}
-        {step > 0 && <ProgressBar step={step} />}
+        {step > 0 && <ProgressBar step={step} pasos={pasos} />}
 
         {/* Contenido del paso */}
         {step === 0 && (
@@ -478,6 +506,7 @@ export default function OnboardingWizard() {
           <StepListo onFinish={handleFinish} finishing={finishing} />
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

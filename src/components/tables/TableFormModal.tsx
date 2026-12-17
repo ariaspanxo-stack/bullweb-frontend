@@ -218,11 +218,11 @@ export default function TableFormModal({ isOpen, onClose, table }: TableFormModa
         {/* Posición en el plano */}
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-2">
-            Posición en el Plano
+            Ubicación en el plano del salón
           </label>
           <div className="grid grid-cols-2 gap-4">
             <Input
-              label="Posición X (píxeles)"
+              label="Desde la izquierda"
               type="number"
               {...register('positionX', { valueAsNumber: true })}
               error={errors.positionX?.message}
@@ -230,7 +230,7 @@ export default function TableFormModal({ isOpen, onClose, table }: TableFormModa
               min={0}
             />
             <Input
-              label="Posición Y (píxeles)"
+              label="Desde arriba"
               type="number"
               {...register('positionY', { valueAsNumber: true })}
               error={errors.positionY?.message}
@@ -239,7 +239,7 @@ export default function TableFormModal({ isOpen, onClose, table }: TableFormModa
             />
           </div>
           <p className="text-xs text-gray-500 mt-2">
-            💡 Coordenadas de la mesa en el plano visual (superior izquierda = 0,0)
+            Dónde aparece la mesa en el plano del salón. Si no usas el plano, déjalo como está.
           </p>
         </div>
 

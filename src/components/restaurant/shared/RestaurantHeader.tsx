@@ -53,7 +53,7 @@ export function RestaurantHeader({ showShiftBanner, onOpenShift }: { showShiftBa
           </div>
           <div className="flex-wrap flex items-center gap-2">
             <button onClick={onOpenShift} className="min-h-[44px] h-9 px-3 rounded-lg bg-[#F97316] hover:bg-orange-600 text-white text-sm font-semibold transition-colors">Abrir</button>
-            <button onClick={() => setDismissed(true)} className="min-h-[44px] text-amber-400 hover:text-amber-600 text-sm leading-none">✕</button>
+            <button onClick={() => setDismissed(true)} aria-label="Cerrar aviso de turno" className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-amber-400 hover:text-amber-600 hover:bg-amber-100 text-sm leading-none">✕</button>{/* LOTE UX4-B (#11): 44x44 */}
           </div>
         </div>
       )}

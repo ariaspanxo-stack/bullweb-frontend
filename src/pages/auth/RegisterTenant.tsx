@@ -153,8 +153,9 @@ export default function RegisterTenant() {
               <span className="text-orange-600 font-mono font-semibold text-sm break-all">{credentials.loginEmail}</span>
               <button
                 onClick={handleCopyEmail}
-                className="flex-shrink-0 text-slate-400 hover:text-orange-500 transition-colors"
+                className="flex-shrink-0 min-w-[44px] min-h-[44px] -my-2 -mr-2 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-orange-500 hover:bg-orange-50 transition-colors"
                 title="Copiar"
+                aria-label="Copiar correo de acceso"
               >
                 {copiedEmail ? <CheckCircle2 className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
               </button>
@@ -255,17 +256,17 @@ export default function RegisterTenant() {
                 onClick={() => { setPlan('TODO'); track('plan_selected', { plan: 'TODO' }); }}
                 className={`relative text-left p-4 rounded-2xl border-2 transition-all ${
                   plan === 'TODO'
-                    ? 'border-indigo-500 bg-indigo-50 shadow-md shadow-indigo-100'
-                    : 'border-slate-200 bg-white hover:border-indigo-200'
+                    ? 'border-orange-500 bg-orange-50 shadow-md shadow-orange-100' /* LOTE UX4-B (#10): naranja, sin violeta */
+                    : 'border-slate-200 bg-white hover:border-orange-200'
                 }`}
               >
                 <span className={`absolute -top-2.5 right-3 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wide ${
-                  plan === 'TODO' ? 'bg-indigo-500 text-white' : 'bg-slate-100 text-slate-500'
+                  plan === 'TODO' ? 'bg-orange-500 text-white' : 'bg-slate-100 text-slate-500'
                 }`}>
                   Recomendado
                 </span>
                 <div className="flex items-center gap-2 mb-1.5">
-                  <Rocket className="w-4 h-4 text-indigo-500" />
+                  <Rocket className="w-4 h-4 text-orange-500" />
                   <span className="font-black text-slate-800">Full</span>
                 </div>
                 <p className="text-lg font-black text-slate-800 leading-none mb-1.5">
@@ -274,7 +275,7 @@ export default function RegisterTenant() {
                 <ul className="space-y-0.5">
                   {['Todo lo del Básico', 'Boletas SII (disponible en diciembre)', 'KDS cocina, inventario y fichas', 'Clientes, fidelización y cupones'].map(f => (
                     <li key={f} className="flex items-center gap-1.5 text-[11px] text-slate-600">
-                      <Check className="w-3 h-3 text-indigo-500 flex-shrink-0" />
+                      <Check className="w-3 h-3 text-orange-500 flex-shrink-0" />
                       {f}
                     </li>
                   ))}
@@ -377,8 +378,8 @@ export default function RegisterTenant() {
               )}
             </div>
 
-            {/* Email + Teléfono en grid */}
-            <div className="grid grid-cols-2 gap-3">
+            {/* Email + Teléfono en grid — LOTE UX4-B (#10): una columna en celular para que el correo no se corte */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">
                   Email <span className="text-orange-500">*</span>

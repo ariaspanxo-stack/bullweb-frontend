@@ -2,6 +2,7 @@
 // - Un pedido QR enviado MIENTRAS el socket del panel se esta conectando suena en 5 s o menos (3 corridas).
 // - Al conectar: UNA peticion de pendientes; GET /qr-orders/online/count UNA vez por carga del panel.
 // - Despues la cuenta del menu la mantiene el socket (pedido nuevo +1, rechazo en otro equipo -1) sin pedir la cuenta.
+// - Con 3 pendientes al abrir el panel: UN aviso "3 pedidos nuevos" y un solo sonido.
 // - Al volver a primer plano: sin peticiones en vuelo repetidas (3 avisos seguidos = 1 en vuelo + 1 al terminar) y sin duplicados.
 import { test, expect, shot, goto, loginPanel, api, creds, pausaApi } from '../lib/base';
 import { spawnSync } from 'node:child_process';
@@ -154,6 +155,25 @@ test('F24 aviso QR: pedido enviado mientras el socket conecta suena en 5 s (3 co
       await page.waitForTimeout(1500);
       expect(reg.cuenta, 'sin GET online/count al navegar').toBe(0);
       await expect(badge).toHaveText('1');
+    });
+    await test.step('3 pedidos pendientes al abrir el panel: UN solo aviso "3 pedidos nuevos" y un solo sonido', async () => {
+      await rechazarPendientes();
+      retener = true; retenidos = 0;
+      liberado = new Promise<void>((res) => { soltar = res; });
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await expect.poll(() => retenidos, { timeout: 30000 }).toBeGreaterThan(0);
+      const t0 = Date.now();
+      for (let k = 1; k <= 3; k++) await enviar(`${MARK}F24-n${k}-${Date.now().toString(36)}`);
+      retener = false;
+      soltar();
+      await expect(page.getByTestId('qr-aviso-varios')).toHaveText(/^3 pedidos nuevos/, { timeout: LIMITE_MS });
+      await page.waitForTimeout(3000);
+      await expect(page.getByTestId('qr-aviso-varios'), 'un solo aviso').toHaveCount(1);
+      await expect(page.getByRole('heading', { name: 'Nuevo pedido' }), 'un solo modal').toHaveCount(1);
+      const osciladores = await page.evaluate((t) => ((window as any).__bwPitidos as number[]).filter((x) => x >= t).length, t0);
+      expect(osciladores, 'un solo sonido (4 tonos)').toBe(4);
+      await expect(badge).toHaveText('3');
+      await shot(page, F, '05_tres_pedidos_un_aviso');
     });
     await rechazarPendientes();
   } finally {

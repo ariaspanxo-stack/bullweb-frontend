@@ -179,6 +179,7 @@ export default function Layout() {
       {pendingOrders.length > 0 && (
         <QROrderAlert
           order={pendingOrders[0]}
+          pendientes={pendingOrders.length}
           onAccept={acceptOrder}
           onCancel={cancelOrder}
         />

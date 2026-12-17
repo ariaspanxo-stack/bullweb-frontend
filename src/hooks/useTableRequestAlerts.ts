@@ -36,10 +36,15 @@ export interface TableRequest {
   id:          string;
   type:        'call_waiter' | 'request_bill';
   tableNumber: string | null;
+  tableId?:    string | null; // LOTE UX3 MESAS: para mostrar la seccion si el numero se repite
   message:     string;
   tenantId:    string;
   createdAt:   string;
 }
+
+/** LOTE UX3 MESAS: misma mesa = mismo tableId si los dos lo traen; si no, mismo numero (comportamiento anterior) */
+const mismaMesa = (a: { tableId?: string | null; tableNumber: string | null }, b: { tableId?: string | null; tableNumber: string | null }) =>
+  a.tableId && b.tableId ? a.tableId === b.tableId : a.tableNumber === b.tableNumber;
 
 /** Lee el tenantId del usuario almacenado en localStorage */
 const getTenantId = (): string | undefined => {
@@ -138,9 +143,10 @@ export function useTableRequestAlerts() {
       setPendingRequests(prev => {
         // LOTE UX3 (#2): mismo llamado ya traido por la recarga -> no se duplica
         if (request.requestId && prev.some(r => r.requestId === request.requestId)) return prev;
-        // Evitar duplicados por tableNumber+type en los últimos 10s
+        // Evitar duplicados de la misma mesa y tipo en los últimos 10s.
+        // LOTE UX3 MESAS: con id de mesa se compara el id (Salon 11 y Terraza 11 son dos avisos); sin id, el numero
         const isDuplicate = prev.some(r =>
-          r.tableNumber === request.tableNumber &&
+          mismaMesa(r, request) &&
           r.type === request.type &&
           (Date.now() - new Date(r.createdAt).getTime()) < 10_000
         );
@@ -180,11 +186,11 @@ export function useTableRequestAlerts() {
         // LOTE UX3 (#2): un llamado que llego por socket sin requestId se reemplaza por el del servidor (sin duplicar)
         const pending = rows.filter(r => r?.requestId);
         prev = prev.filter(p => p.requestId || !pending.some(r =>
-          (r.tableNumber ?? null) === p.tableNumber && (r.type === 'call_waiter' ? 'call_waiter' : 'request_bill') === p.type));
+          mismaMesa({ tableId: r.tableId ?? null, tableNumber: r.tableNumber ?? null }, p) && (r.type === 'call_waiter' ? 'call_waiter' : 'request_bill') === p.type));
         const have = new Set(prev.map(r => r.requestId).filter(Boolean));
         const add = rows.filter(r => r?.requestId && !have.has(r.requestId)).map(r => ({
           requestId: String(r.requestId), id: String(r.requestId), type: r.type === 'call_waiter' ? 'call_waiter' as const : 'request_bill' as const,
-          tableNumber: r.tableNumber ?? null, message: String(r.message ?? ''), tenantId: getTenantId() ?? '', createdAt: String(r.createdAt),
+          tableNumber: r.tableNumber ?? null, tableId: r.tableId ?? null, message: String(r.message ?? ''), tenantId: getTenantId() ?? '', createdAt: String(r.createdAt),
         }));
         return add.length ? [...prev, ...add] : prev;
       });

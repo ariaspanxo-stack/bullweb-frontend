@@ -7,13 +7,14 @@ import { User, Clock, DollarSign, Users } from 'lucide-react';
 interface Props {
   table:   any;
   onClick: () => void;
+  seccion?: string | null; // LOTE UX3 MESAS: solo si el numero se repite entre secciones
 }
 
 function formatCLP(n: number): string {
   return `$${Math.round(n).toLocaleString('es-CL', { maximumFractionDigits: 0 })}`;
 }
 
-export function MeseroTableCard({ table, onClick }: Props) {
+export function MeseroTableCard({ table, onClick, seccion }: Props) {
   const isOccupied = table.status === 'OCCUPIED' || (table.orders?.length ?? 0) > 0;
 
   // Garzón asignado (viene de orders[0].users_orders_waiterIdTousers)
@@ -43,6 +44,12 @@ export function MeseroTableCard({ table, onClick }: Props) {
         active:scale-95 transition-all w-full text-left ${containerClasses}`}
     >
       <div className="p-4">
+        {/* LOTE UX3 MESAS: seccion sobre el numero cuando el numero se repite ("Terraza · 3") */}
+        {seccion && (
+          <div data-testid="mesa-seccion" className={`text-sm font-bold leading-tight truncate -mb-1 ${numberClasses}`}>
+            {seccion} ·
+          </div>
+        )}
         {/* Número de mesa + estado */}
         <div className="flex items-start justify-between mb-3">
           <span className={`text-3xl font-black ${numberClasses}`}>

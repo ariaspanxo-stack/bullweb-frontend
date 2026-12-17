@@ -61,6 +61,7 @@ export function useMeseroTables() {
 
   return {
     tables: sortedTables,
+    allTables: tables, // LOTE UX3 MESAS: todas las secciones, para saber si un numero se repite
     sections,
     loading,
     selectedSection,

@@ -6,10 +6,41 @@
 // seguimiento, y helpers de localStorage para la barra fija del menú.
 // ═══════════════════════════════════════════════════════════════
 import { useEffect, useState } from 'react';
-import { CheckCircle, MessageCircle, X } from 'lucide-react';
-import { useQrOrderStatus } from '@/hooks/useQrOrderStatus';
+import { CheckCircle, Clock, MessageCircle, X, XCircle } from 'lucide-react';
+import { useQrOrderStatus, type QrOrderPhase } from '@/hooks/useQrOrderStatus';
 
+const SEGUIMIENTO_TERMINAL: QrOrderPhase[] = ['DELIVERED', 'REJECTED'];
 export const fmtCLP = (n: number) => `$${Math.round(n).toLocaleString('es-CL', { maximumFractionDigits: 0 })}`;
+
+// LOTE-UX1-CARTA (#5): el encabezado del seguimiento sigue el estado del pedido (antes decia "¡Pedido enviado!" siempre).
+export function encabezadoSeguimiento(st: QrOrderPhase, isDel: boolean, mesa?: string | null): { titulo: string; detalle: string; tono: 'ok' | 'espera' | 'error' } {
+  switch (st) {
+    case 'AWAITING_PAYMENT': return { titulo: 'Falta pagar tu pedido', detalle: 'El local lo prepara cuando se confirme el pago.', tono: 'espera' };
+    case 'ACCEPTED':
+    case 'PREPARING':        return { titulo: '¡Pedido aceptado!', detalle: isDel ? 'El local está preparando tu pedido para enviarlo.' : 'El local está preparando tu pedido.', tono: 'ok' };
+    case 'READY':            return isDel
+      ? { titulo: '¡Tu pedido va en camino!', detalle: 'Ya salió hacia tu dirección.', tono: 'ok' }
+      : { titulo: '¡Tu pedido está listo!', detalle: mesa ? 'Te lo llevamos a tu mesa.' : 'Ya puedes retirarlo en el mostrador.', tono: 'ok' };
+    case 'DELIVERED':        return { titulo: 'Pedido entregado', detalle: '¡Que lo disfrutes!', tono: 'ok' };
+    case 'REJECTED':         return { titulo: 'Pedido rechazado', detalle: 'El local no pudo tomar tu pedido.', tono: 'error' };
+    case 'PENDING':
+    default:                 return { titulo: '¡Pedido enviado!', detalle: 'Esperando que el local lo confirme.', tono: 'espera' };
+  }
+}
+
+export function EncabezadoSeguimiento({ st, isDel, mesa }: { st: QrOrderPhase; isDel: boolean; mesa?: string | null }) {
+  const e = encabezadoSeguimiento(st, isDel, mesa);
+  const color = e.tono === 'error' ? '239,68,68' : e.tono === 'espera' ? '249,115,22' : '34,197,94';
+  return (
+    <div className="flex flex-col items-center text-center" data-testid="seguimiento-encabezado" data-estado={st} role="status" aria-live="polite">
+      <div className="w-20 h-20 rounded-full flex items-center justify-center mb-6 bounce-in" style={{ backgroundColor: `rgba(${color},0.12)`, border: `1px solid rgba(${color},0.25)` }}>
+        {e.tono === 'error' ? <XCircle className="w-10 h-10 text-red-400" /> : e.tono === 'espera' ? <Clock className="w-10 h-10 text-orange-400" /> : <CheckCircle className="w-10 h-10 text-green-400" />}
+      </div>
+      <h2 className="text-white text-2xl font-bold mb-2">{e.titulo}</h2>
+      <p className="text-zinc-400 text-sm mb-4">{e.detalle}</p>
+    </div>
+  );
+}
 
 // HOTFIX 250 T2 (F5) - normaliza un teléfono chileno para wa.me:
 // strip no-dígitos → 9 dígitos empezando en 9 → anteponer 56;
@@ -244,13 +275,18 @@ interface TrackingProps {
   fallbackCode?:      string | null;
   tableNumber?:       string | null;
   className?:         string;
+  /** LOTE-UX1-CARTA (#5): avisa el estado vivo para que el encabezado de la pantalla lo siga. */
+  onPhase?:           (st: QrOrderPhase, isDelivery: boolean) => void;
 }
 
 /** Bloque de seguimiento del pedido QR (estado vivo, avisos, WhatsApp y reseña). */
 export function QrOrderTracking({
-  orderId, tenantSlug, themeColor, fallbackWhatsapp, fallbackOrderType, fallbackTotal, fallbackCode, tableNumber, className = '',
+  orderId, tenantSlug, themeColor, fallbackWhatsapp, fallbackOrderType, fallbackTotal, fallbackCode, tableNumber, className = '', onPhase,
 }: TrackingProps) {
-  const liveStatus = useQrOrderStatus(orderId);
+  // LOTE-UX1-CARTA (#5): sigue consultando en READY hasta DELIVERED o REJECTED (como la barra fija): si no, el encabezado nunca llega a entregado
+  const liveStatus = useQrOrderStatus(orderId, SEGUIMIENTO_TERMINAL);
+  const isDelivery = (liveStatus.orderType ?? fallbackOrderType ?? 'pickup') === 'delivery';
+  useEffect(() => { onPhase?.(liveStatus.status, isDelivery); }, [liveStatus.status, isDelivery, onPhase]);
   // reloj para el "hace N min" y el aviso de 3 min entre polls
   const [statusNow, setStatusNow] = useState(() => Date.now());
   useEffect(() => {

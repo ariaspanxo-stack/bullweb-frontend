@@ -12,10 +12,20 @@ export const MARK = 'E2E-PW-';
 
 export type E2EEnv = 'local' | 'sandbox';
 
+// LOTE-UX1-CARTA: montaje local propio en otros puertos. El desplazamiento solo puede ser uno de esta lista (siempre 127.0.0.1).
+const OFFSETS_PERMITIDOS = [0, 60];
+export const E2E_OFFSET = Number(process.env.E2E_OFFSET || 0);
+if (!OFFSETS_PERMITIDOS.includes(E2E_OFFSET)) throw new Error(`E2E ABORTADO: E2E_OFFSET ${process.env.E2E_OFFSET} no esta en la lista blanca`);
+/** Puerto local del montaje: 5433 pg, 4299 backend, 5175 preview, 4397 google, 4398 modelo, 4399 MP, mas el desplazamiento. */
+// INTEGRACION-1218: puerto(base) respeta tambien los puertos por variable de UX2-COBRO (E2E_PG_PORT, E2E_BACKEND_PORT, E2E_FRONT_PORT,
+// E2E_GSIM_PORT, E2E_COP_PORT, E2E_MP_PORT); sin esas variables vale base + E2E_OFFSET.
+const PUERTO_VAR: Record<number, string> = { 5433: 'E2E_PG_PORT', 4299: 'E2E_BACKEND_PORT', 5175: 'E2E_FRONT_PORT', 4397: 'E2E_GSIM_PORT', 4398: 'E2E_COP_PORT', 4399: 'E2E_MP_PORT' };
+export const puerto = (base: number) => (PUERTO_VAR[base] && process.env[PUERTO_VAR[base]] ? Number(process.env[PUERTO_VAR[base]]) : base + E2E_OFFSET);
+
 const ALLOWED: Record<E2EEnv, { baseURL: string; hosts: string[]; flows: string[] }> = {
   local: process.env.E2E_FRONT_PORT === '5194' // LOTE UX2-COBRO: cluster propio de UX2C (lista fija, sin URL libre)
     ? { baseURL: 'http://127.0.0.1:5194', hosts: ['127.0.0.1:5194', 'localhost:5194', '127.0.0.1:4409'], flows: ['F1', 'F2', 'F5', 'F8', 'F9', 'F22', 'F23', 'F24'] }
-    : { baseURL: 'http://127.0.0.1:5175', hosts: ['127.0.0.1:5175', 'localhost:5175', '127.0.0.1:4399'], flows: ['F1', 'F2', 'F5', 'F8', 'F9', 'F10', 'F11', 'F12', 'F13', 'F15', 'F16', 'F17', 'F18', 'F21', 'F22', 'F23', 'F24', 'V1', 'V2'] }, // LOTE UX2-QR: F24 aviso QR sin pedidos perdidos (solo local). LOTE UX2-POS: F23 POS menos toques (solo local). LOTE UX2-COBRO: F22 corte de red en el cobro (solo local). HOTFIX-UX1-2: F22 total de delivery con envio (MP simulado, solo local); INTEGRACION-1218: --flujo F22 corre los dos specs F22. // LOTE 346-B: F21 bundle viejo (precondicion del F15). LOTE 345-B: F17 y F18 (precondicion del F15). // LOTE 345: F15 y F16 elegir plan (precondicion SQL, solo local). TAREA 335: F13 KDS TV (precondicion SQL y archivado del montaje, solo local); LOTE 321: F10 solo local (modelo simulado); LOTE 324: F11 pantalla de pedidos; LOTE 325: F12 modulos por local (precondicion SQL, solo local); LOTE 329: 127.0.0.1:4399 = MP simulado del montaje (OAuth y checkout del F5-MP), como en e2e-mp-a
+    : { baseURL: `http://127.0.0.1:${puerto(5175)}`, hosts: [`127.0.0.1:${puerto(5175)}`, `localhost:${puerto(5175)}`, `127.0.0.1:${puerto(4399)}`], flows: ['F1', 'F2', 'F5', 'F8', 'F9', 'F10', 'F11', 'F12', 'F13', 'F15', 'F16', 'F17', 'F18', 'F21', 'F22', 'F23', 'F24', 'F25', 'V1', 'V2'] }, // LOTE UX2-QR: F24 aviso QR sin pedidos perdidos (solo local). LOTE-UX1-CARTA: F23 carta, renombrado F25 en INTEGRACION-1218 (F24 es el aviso QR de UX2-QR). LOTE UX2-POS: F23 POS menos toques (solo local). LOTE UX2-COBRO: F22 corte de red en el cobro (solo local). HOTFIX-UX1-2: F22 total de delivery con envio (MP simulado, solo local); INTEGRACION-1218: --flujo F22 corre los dos specs F22. // LOTE 346-B: F21 bundle viejo (precondicion del F15). LOTE 345-B: F17 y F18 (precondicion del F15). // LOTE 345: F15 y F16 elegir plan (precondicion SQL, solo local). TAREA 335: F13 KDS TV (precondicion SQL y archivado del montaje, solo local); LOTE 321: F10 solo local (modelo simulado); LOTE 324: F11 pantalla de pedidos; LOTE 325: F12 modulos por local (precondicion SQL, solo local); LOTE 329: 127.0.0.1:4399 = MP simulado del montaje (OAuth y checkout del F5-MP), como en e2e-mp-a
   sandbox: { baseURL: 'https://app.bullwebchile.com', hosts: ['app.bullwebchile.com', 'www.flow.cl'], flows: ['F1', 'F5', 'F8', 'F9', 'F11', 'F14', 'F19', 'F20'] }, // LOTE 346: F20 fin de trial con selector hasta Flow sin pagar. LOTE 345-B: F19 llega a la pantalla de pago de Flow (www.flow.cl) sin pagar. // LOTE 324: F11 deja la pantalla apagada; DEPLOY 335: F14 Places en POS Delivery (solo lectura, solo con clave real)
 };
 

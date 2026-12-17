@@ -96,7 +96,7 @@ test('F5 pago Mercado Pago simulado: conectar, rechazo y reintento, aprobado, PO
     await test.step('reintento aprobado: el tracking pasa a pagado y aceptado', async () => {
       await pagarEnPopup(/^Reintentar pago$/, 'Aprobar pago');
       await expect(cli.getByText(/Pago recibido con Mercado Pago/)).toBeVisible({ timeout: 45000 });
-      await expect(cli.getByText(/Pedido aceptado/)).toBeVisible();
+      await expect(cli.getByText(/Pedido aceptado\./)).toBeVisible();
       await shot(cli, F, 'mp_06_pagado');
     });
 

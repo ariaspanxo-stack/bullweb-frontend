@@ -117,7 +117,7 @@ test('F5 carta QR a 360 px, modificador, tracking con progreso, aceptar desde PO
     });
 
     await test.step('tracking con progreso en el celular', async () => {
-      await expect(cli.getByText(/Pedido aceptado/)).toBeVisible({ timeout: 45000 });
+      await expect(cli.getByText(/Pedido aceptado\./)).toBeVisible({ timeout: 45000 });
       await shot(cli, F, '11_tracking_aceptado');
       const det = await api(page, 'GET', `/pos/orders/${orderId}`, token);
       const item = det.data.order_items[0];

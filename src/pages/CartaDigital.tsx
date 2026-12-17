@@ -2,7 +2,7 @@
 import { useParams, useSearchParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import * as Sentry from '@sentry/react';
-import { QrOrderTracking, normalizeWhatsAppPhone, saveActiveQrOrder, readActiveQrOrder, clearActiveQrOrder, qrTrackingPath } from '../components/carta/QrOrderTracking'; // HOTFIX 272b
+import { QrOrderTracking, EncabezadoSeguimiento, normalizeWhatsAppPhone, saveActiveQrOrder, readActiveQrOrder, clearActiveQrOrder, qrTrackingPath } from '../components/carta/QrOrderTracking'; // HOTFIX 272b
 import { useQrOrderStatus, type QrOrderPhase } from '../hooks/useQrOrderStatus'; // HOTFIX 272b — barra fija
 import { isCashMethodName, aaSafeColor, titleCaseName, isExtrasCategoryName } from '../lib/cartaUi'; // HOTFIX 304 / 308
 import { AddressAutocomplete, type AddressPlacesConfig } from '../components/delivery/AddressAutocomplete'; // LOTE 333
@@ -566,6 +566,30 @@ const PAYMENT_DESC: Record<string, string> = {
 // pedido: solo la jaula y la posición. Los pasos internos (carrito,
 // entrega, datos, pago, éxito) heredan del padre — sin fixed propio, se
 // corrigen solos al liberar esta jaula.
+// LOTE-UX1-CARTA (#1): alto y borde superior del viewport VISUAL (con el teclado abierto el layout viewport de iOS no se achica).
+function useViewportVisual() {
+  const leer = () => {
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    return { h: vv?.height ?? (typeof window !== 'undefined' ? window.innerHeight : 0), top: vv?.offsetTop ?? 0 };
+  };
+  const [v, setV] = useState(leer);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const alMover = () => setV(leer());
+    const alCambiar = () => {
+      setV(leer());
+      // el campo enfocado vuelve a quedar a la vista cuando el teclado cambia el alto visible (solo en resize: en scroll seria un bucle)
+      const a = document.activeElement as HTMLElement | null;
+      if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && a.closest('[data-bw-sheet]')) window.setTimeout(() => a.scrollIntoView({ block: 'center' }), 50);
+    };
+    vv?.addEventListener('resize', alCambiar);
+    vv?.addEventListener('scroll', alMover);
+    window.addEventListener('resize', alCambiar);
+    return () => { vv?.removeEventListener('resize', alCambiar); vv?.removeEventListener('scroll', alMover); window.removeEventListener('resize', alCambiar); };
+  }, []);
+  return v;
+}
+
 function SheetWrap({
   children,
   onClose,
@@ -575,6 +599,13 @@ function SheetWrap({
   onClose:        () => void;
   noOverlayClose?: boolean;
 }) {
+  const vis = useViewportVisual();
+  // LOTE-UX1-CARTA (#1): al enfocar un campo se centra en la zona con scroll (el pie fijo "Ir a pagar" ya no lo tapa)
+  const alEnfocar = (e: React.FocusEvent<HTMLDivElement>) => {
+    const t = e.target as HTMLElement;
+    if (t.tagName !== 'INPUT' && t.tagName !== 'TEXTAREA') return;
+    window.setTimeout(() => t.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300);
+  };
   return createPortal(
     <>
       <style>{`
@@ -584,14 +615,16 @@ function SheetWrap({
         @media (min-width: 768px) { .bw-sheet-safe { padding-bottom: 0; } }
       `}</style>
       <div
-        className="fixed inset-0 z-50 flex items-end md:items-center justify-center"
-        style={{ backgroundColor: 'rgba(0,0,0,0.85)' }}
+        className="fixed inset-x-0 z-50 flex items-end md:items-center justify-center"
+        style={{ backgroundColor: 'rgba(0,0,0,0.85)', top: vis.top, height: vis.h }}
         onClick={noOverlayClose ? undefined : onClose}
       >
         <div
-          className="bw-sheet-in bw-sheet-safe rounded-t-3xl md:rounded-3xl w-full max-w-xl flex flex-col max-h-[92vh] overflow-hidden"
-          style={{ backgroundColor: '#0d0d14', border: '1px solid rgba(255,255,255,0.07)', borderBottom: 'none' }}
+          data-bw-sheet
+          className="bw-sheet-in bw-sheet-safe rounded-t-3xl md:rounded-3xl w-full max-w-xl flex flex-col overflow-hidden"
+          style={{ backgroundColor: '#0d0d14', border: '1px solid rgba(255,255,255,0.07)', borderBottom: 'none', maxHeight: Math.round(vis.h * 0.92) }}
           onClick={e => e.stopPropagation()}
+          onFocus={alEnfocar}
         >
           {children}
         </div>
@@ -916,6 +949,8 @@ function CartSheet({
   const [couponError,   setCouponError]   = useState<string | null>(null);
   const [couponLoading, setCouponLoading] = useState(false);
   const [step,          setStep]          = useState<OrderStep>('cart');
+  const [fase,          setFase]          = useState<QrOrderPhase>('PENDING'); // LOTE-UX1-CARTA (#5): estado vivo para el encabezado
+  const alCambiarFase = useCallback((st: QrOrderPhase) => setFase(st), []);
   const [orderType,     setOrderType]     = useState<OrderType | null>(null);
   // ── HOTFIX #241/#242 — "Servir en mi mesa" ──
   // Intención separada de "Retiro en mostrador". HOTFIX #242 (modelo
@@ -1158,18 +1193,8 @@ function CartSheet({
     return (
       <SheetWrap onClose={onClose} noOverlayClose>
         <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-          <div
-            className="w-20 h-20 rounded-full flex items-center justify-center mb-6 bounce-in"
-            style={{ backgroundColor: 'rgba(34,197,94,0.12)', border: '1px solid rgba(34,197,94,0.25)' }}
-          >
-            <CheckCircle className="w-10 h-10 text-green-400" />
-          </div>
-          <h2 className="text-white text-2xl font-bold mb-2 fade-up fade-up-1">¡Pedido enviado! 🎉</h2>
-          <p className="text-zinc-400 text-sm mb-4 fade-up fade-up-1">
-            {orderType === 'delivery'
-              ? 'En breve salimos a tu dirección'
-              : 'En breve el personal preparará tu pedido'}
-          </p>
+          {/* LOTE-UX1-CARTA (#5): el encabezado sigue el estado vivo del pedido (enviado, falta pagar, aceptado, listo, entregado, rechazado) */}
+          <EncabezadoSeguimiento st={fase} isDel={orderType === 'delivery'} mesa={serveAtTable ? tableNumber : null} />
 
           {/* HOTFIX 272/272b — Seguimiento del pedido (componente compartido con la ruta /carta/:slug/pedido/:id) */}
           {orderId && (
@@ -1183,6 +1208,7 @@ function CartSheet({
               fallbackCode={orderNumber}
               tableNumber={tableNumber}
               className="mb-4 fade-up fade-up-2"
+              onPhase={alCambiarFase}
             />
           )}
           {/* (Hotfix #194: número de pedido y mesa ahora viven en el bloque de seguimiento vivo) */}
@@ -1436,16 +1462,22 @@ function CartSheet({
               <span>{submitError}</span>
             </div>
           )}
+          {/* LOTE-UX1-CARTA (#3): el motivo va ARRIBA del boton, legible y sin taparlo; el boton deshabilitado tiene contraste */}
+          {!submitting && !orderingBlocked && (() => {
+            const motivo = !paymentMethod ? 'Elige un método de pago para confirmar'
+              : isCashSelected && cashAmount.trim() === '' ? 'Indica con cuánto pagas para confirmar'
+              : envioBloquea ? 'Revisa la dirección de envío para confirmar'
+              : null;
+            return motivo ? <p role="status" data-testid="carta-confirmar-motivo" className="text-center text-orange-200 text-sm font-semibold">{motivo}</p> : null;
+          })()}
           <button
             onClick={handleSubmit}
             disabled={!canConfirm || submitting}
-            className={`w-full py-4 rounded-2xl text-white font-extrabold text-lg tracking-wide transition-all duration-200 ${canConfirm && !submitting ? 'bg-gradient-to-r from-orange-500 to-red-500 shadow-lg shadow-orange-500/30 hover:shadow-xl hover:shadow-orange-500/40 hover:scale-[1.02] active:scale-[0.98]' : 'bg-gray-300 cursor-not-allowed shadow-none'}`}
+            data-testid="carta-confirmar"
+            className={`w-full min-h-[44px] py-4 rounded-2xl font-extrabold text-lg tracking-wide transition-all duration-200 ${canConfirm && !submitting ? 'text-white bg-gradient-to-r from-orange-500 to-red-500 shadow-lg shadow-orange-500/30 hover:shadow-xl hover:shadow-orange-500/40 hover:scale-[1.02] active:scale-[0.98]' : 'bg-gray-700 text-gray-200 border border-gray-500 cursor-not-allowed shadow-none'}`}
           >
             {submitting ? '⏳ Enviando...' : `✅ Confirmar pedido · ${fmtCLP(totalDelivery ?? (couponApplied ? couponApplied.total : total))}`}
           </button>
-          {!paymentMethod && (
-            <p className="text-center text-gray-500 text-xs">Selecciona un método de pago</p>
-          )}
           {/* HOTFIX 250 T2 (F6) - botón secundario "Pedir por WhatsApp" (outline verde) */}
           {(() => {
             const waNumber = normalizeWhatsAppPhone(whatsapp ?? '');
@@ -2857,7 +2889,7 @@ export default function CartaDigital() {
           reveal #197/#206 impone sobre los fixed dentro del árbol de la
           carta). Reutiliza el handler setShowCart y los cálculos previos
           (totalCartQty / totalCartAmt) — cero lógica nueva de pedido. */}
-      {!showCart && (
+      {!showCart && !selected && ( /* LOTE-UX1-CARTA (#3/#4): con el detalle del producto abierto la barra no tapa el boton Agregar */
         <CartaFloatingBar
           count={totalCartQty}
           total={totalCartAmt}
@@ -2921,18 +2953,21 @@ export default function CartaDigital() {
         // Grupos del producto presente (tolera campo ausente)
         const modGroups = selected.modifierGroups ?? [];
         // Valida required/minSelect por grupo; devuelve el primer mensaje de error
-        const validateGroups = (): string | null => {
+        // LOTE-UX1-CARTA (#4): devuelve tambien el grupo que falta, para llevar al cliente hasta el
+        const validateGroups = (): { msg: string; groupId: string } | null => {
           for (const g of modGroups) {
             const selCount = (selectedModOptions[g.id] ?? []).length;
             const min = g.required ? Math.max(1, g.minSelect) : g.minSelect;
             if (selCount < min) {
-              return min <= 1
+              return { groupId: g.id, msg: min <= 1
                 ? `Elige una opción en "${g.name}"`
-                : `Elige al menos ${min} opciones en "${g.name}"`;
+                : `Elige al menos ${min} opciones en "${g.name}"` };
             }
           }
           return null;
         };
+        // el aviso se muestra mientras siga faltando algo (al elegir la opcion desaparece solo)
+        const modsErrorVivo = modsError ? (validateGroups()?.msg ?? null) : null;
         // Selección aplanada → formato CartItem.modifiers (delta solo display)
         const currentMods = modGroups.flatMap(g =>
           (selectedModOptions[g.id] ?? []).map(oid => {
@@ -3012,7 +3047,7 @@ export default function CartaDigital() {
                       const selCount = selectedModOptions[g.id]?.length ?? 0;
                       const atMax = selCount >= Math.max(1, g.maxSelect);
                       return (
-                        <div key={g.id}>
+                        <div key={g.id} id={`bw-grupo-${g.id}`} className="scroll-mt-6">
                           <div className="flex items-baseline justify-between gap-2">
                             <h3 className="font-bold text-gray-900">{g.name}</h3>
                             <span className="text-xs text-gray-500">
@@ -3072,6 +3107,10 @@ export default function CartaDigital() {
 
               {/* ── Barra de acción inferior ── */}
               <div className="p-6 mt-6 border-t border-gray-100">
+                {/* LOTE-UX1-CARTA (#4): el aviso va arriba de la fila, a todo el ancho; ya no aplasta el boton Agregar */}
+                {modsErrorVivo && selected.available !== false && canOrder && (
+                  <p role="alert" data-testid="modal-aviso-obligatorio" className="mb-3 text-red-600 text-sm font-semibold text-center">{modsErrorVivo}</p>
+                )}
                 {selected.available !== false && canOrder ? (
                   <div className="flex items-center gap-4">
                     {/* Stepper */}
@@ -3098,18 +3137,19 @@ export default function CartaDigital() {
                     <button
                       onClick={() => {
                         const err = validateGroups();
-                        if (err) { setModsError(err); return; }
+                        if (err) {
+                          setModsError(err.msg);
+                          document.getElementById(`bw-grupo-${err.groupId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                          return;
+                        }
                         addToCart(selected, currentMods.length > 0 ? currentMods : undefined, itemNote, modalQty);
                         resetAndClose();
                       }}
-                      className="flex-1 py-3 rounded-xl text-white font-extrabold text-lg hover:scale-[1.02] transition-all duration-200"
+                      className="flex-1 min-h-[44px] py-3 rounded-xl text-white font-extrabold text-lg whitespace-nowrap hover:scale-[1.02] transition-all duration-200"
                       style={{ background: `linear-gradient(135deg, ${themeColor}, ${darkenColor(themeColor, 40)})`, boxShadow: `0 8px 24px ${themeColor}55` }}
                     >
                       Agregar {fmtCLP((selected.price + modsDelta) * modalQty)}
                     </button>
-                    {modsError && (
-                      <p className="text-red-500 text-xs font-semibold text-center -mb-2">{modsError}</p>
-                    )}
                   </div>
                 ) : !canOrder ? (
                   <div

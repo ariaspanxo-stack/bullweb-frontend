@@ -332,7 +332,7 @@ test('F9 Inventario completo en pantalla', async ({ page }) => {
     await seccion('compras 310: compra antigua se ve Pagada sin medio ni documento', async () => {
       const env = loadEnvFile();
       const psql = (q: string) => {
-        const x = spawnSync((env.E2E_PG_BIN ?? 'C:/Users/Francisco/bullweb_pgtest/pgsql/bin') + '/psql.exe', ['-h', '127.0.0.1', '-p', '5433', '-U', 'postgres', '-d', 'bullweb_test', '-X', '-A', '-t', '-q', '-v', 'ON_ERROR_STOP=1', '-c', q], { encoding: 'utf8' });
+        const x = spawnSync((env.E2E_PG_BIN ?? 'C:/Users/Francisco/bullweb_pgtest/pgsql/bin') + '/psql.exe', ['-h', '127.0.0.1', '-p', process.env.E2E_PG_PORT ?? '5433', '-U', 'postgres', '-d', 'bullweb_test', '-X', '-A', '-t', '-q', '-v', 'ON_ERROR_STOP=1', '-c', q], { encoding: 'utf8' });
         expect(x.status, 'psql: ' + x.stderr).toBe(0);
         return x.stdout.trim();
       };
@@ -497,7 +497,7 @@ test('F9 Inventario completo en pantalla', async ({ page }) => {
     await seccion('plan Basico da 403 limpio y oculta pestanas', async () => {
       const env = loadEnvFile();
       const psql = (sql: string) => {
-        const r = spawnSync(`${env.E2E_PG_BIN ?? 'C:/Users/Francisco/bullweb_pgtest/pgsql/bin'}/psql.exe`, ['-h', '127.0.0.1', '-p', '5433', '-U', 'postgres', '-d', 'bullweb_test', '-X', '-A', '-t', '-q', '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8' });
+        const r = spawnSync(`${env.E2E_PG_BIN ?? 'C:/Users/Francisco/bullweb_pgtest/pgsql/bin'}/psql.exe`, ['-h', '127.0.0.1', '-p', process.env.E2E_PG_PORT ?? '5433', '-U', 'postgres', '-d', 'bullweb_test', '-X', '-A', '-t', '-q', '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8' });
         expect(r.status, `psql: ${r.stderr}`).toBe(0);
         return r.stdout.trim();
       };

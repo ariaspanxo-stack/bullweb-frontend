@@ -7,14 +7,16 @@ set -uo pipefail
 PGB="$1"; PGD="$2"; WS="$3"; MODE="$4"
 D="$WS/_deploy"; BE="$WS/bullweb-backend"
 RUN="$PGD/../run"; WORK="$RUN/_e2e_backend"; H0F="$RUN/.e2e_huella"; LOG="$RUN/backend_e2e.log"
-q() { "$PGB/psql.exe" -h 127.0.0.1 -p 5433 -U postgres -d bullweb_test -X -A -t -q -v ON_ERROR_STOP=1 "$@"; }
+# LOTE UX2-COBRO: puertos por variable (por defecto los del montaje compartido); con puertos propios la baja solo detiene los procesos que escuchan en ellos
+PGP="${E2E_PG_PORT:-5433}"; BEP="${E2E_BACKEND_PORT:-4299}"; FEP="${E2E_FRONT_PORT:-5175}"; GSP="${E2E_GSIM_PORT:-4397}"; CSP="${E2E_COP_PORT:-4398}"; MSP="${E2E_MP_PORT:-4399}"
+q() { "$PGB/psql.exe" -h 127.0.0.1 -p "$PGP" -U postgres -d bullweb_test -X -A -t -q -v ON_ERROR_STOP=1 "$@"; }
 HQ=$(sed -n '/^HQ="/,/subscriptions s))"$/p' "$D/_288b_bateria_local.sh" | sed -e '1s/^HQ="//' -e '$s/"$//' -e 's/[\]"/"/g')
 # netstat desde Git Bash no siempre lista 4299: se pregunta por PowerShell. Los procesos se detienen por linea de comando (ver memoria del montaje).
 listeners() { powershell.exe -NoProfile -Command "(Get-NetTCPConnection -State Listen -LocalPort $1 -ErrorAction SilentlyContinue).OwningProcess" | tr -d '\r' | sort -u | grep -v '^0$'; }
-detener() { powershell.exe -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { \$_.Name -in 'node.exe','cmd.exe','nohup.exe' -and \$_.CommandLine -match 'dist/server\.js|_mpa_mp_simulado|_314_google_simulado|_copiloto_simulado|vite.*preview.*vite\.e2e\.config' } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force -ErrorAction SilentlyContinue }" > /dev/null 2>&1; }
+detener() { if [ "$BEP" != "4299" ]; then for p in $BEP $FEP $GSP $CSP $MSP; do for pid in $(listeners "$p"); do powershell.exe -NoProfile -Command "Stop-Process -Id $pid -Force -ErrorAction SilentlyContinue" > /dev/null 2>&1; done; done; return; fi; powershell.exe -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { \$_.Name -in 'node.exe','cmd.exe','nohup.exe' -and \$_.CommandLine -match 'dist/server\.js|_mpa_mp_simulado|_314_google_simulado|_copiloto_simulado|vite.*preview.*vite\.e2e\.config' } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force -ErrorAction SilentlyContinue }" > /dev/null 2>&1; }
 if [ "$MODE" = "up" ]; then
-  if [ -n "$(listeners 4299)" ] || [ -n "$(listeners 5175)" ]; then echo "== puertos 4299/5175 ocupados: ABORTADO"; exit 1; fi
-  "$PGB/pg_ctl.exe" -D "$PGD" -l "$PGD/../pg.log" -o "-p 5433" start -w > /dev/null 2>&1 < /dev/null; echo "== postgres rc=$?"
+  if [ -n "$(listeners $BEP)" ] || [ -n "$(listeners $FEP)" ]; then echo "== puertos $BEP/$FEP ocupados: ABORTADO"; exit 1; fi
+  "$PGB/pg_ctl.exe" -D "$PGD" -l "$PGD/../pg.log" -o "-p $PGP" start -w > /dev/null 2>&1 < /dev/null; echo "== postgres rc=$?"
   if [ "$(q -c "SELECT current_database()")" != "bullweb_test" ]; then echo "== BD inesperada: ABORTADO"; exit 1; fi
   if [ "$(q -c "SELECT count(*) FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'trackStock'")" != "0" ]; then echo "== bullweb_test YA TIENE la migracion 288b: ABORTADO SIN TOCAR NADA"; exit 1; fi
   q -c "$HQ" > "$H0F"; echo "HUELLA ANTES E2E: $(cat "$H0F")"
@@ -29,7 +31,7 @@ if [ "$MODE" = "up" ]; then
   cd "$WORK"
   npm run build > "$RUN/backend_e2e_build.log" 2>&1; echo "build_rc=$?"
   S1=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"); S2=$(node -e "console.log(require('crypto').randomBytes(24).toString('hex'))")
-  printf 'NODE_ENV=development\nPORT=4299\nDATABASE_URL=postgresql://postgres@127.0.0.1:5433/bullweb_test\nJWT_SECRET=%s\nJWT_EXPIRES_IN=1h\nSTOCK_ALERT_DRY_RUN=true\nATTENDANCE_SECRET=%s\nCORS_ORIGINS=http://127.0.0.1:5175,http://localhost:5175\nFLOW_API_URL=http://127.0.0.1:9\n' "$S1" "$S2" > .env.test
+  printf 'NODE_ENV=development\nPORT=%s\nDATABASE_URL=postgresql://postgres@127.0.0.1:%s/bullweb_test\nJWT_SECRET=%s\nJWT_EXPIRES_IN=1h\nSTOCK_ALERT_DRY_RUN=true\nATTENDANCE_SECRET=%s\nCORS_ORIGINS=http://127.0.0.1:%s,http://localhost:%s\nFLOW_API_URL=http://127.0.0.1:9\n' "$BEP" "$PGP" "$S1" "$S2" "$FEP" "$FEP" > .env.test
   # LOTE MP-A: solo si la rama trae el modulo: migracion y variables del MP simulado (redirect por el proxy de la lista blanca)
   if [ -d src/modules/mercadopago ]; then
     q -f "$D/_mpa_migracion.sql" > /dev/null; echo "rc_migracion_mpa=$?"
@@ -37,7 +39,7 @@ if [ "$MODE" = "up" ]; then
     q -c "UPDATE tenants SET \"cartaBusinessHours\" = (SELECT jsonb_object_agg(d, '{\"open\": \"00:00\", \"close\": \"23:59\", \"enabled\": true}'::jsonb) FROM unnest(ARRAY['monday','tuesday','wednesday','thursday','friday','saturday','sunday']) d) WHERE id = '6c9d34d2-29d0-4094-93a8-9abd1f5c9568'"
     SUPER=$(q -c "SELECT u.id FROM users u JOIN roles r ON r.id = u.\"roleId\" WHERE r.name ILIKE 'super%' AND u.\"tenantId\" IS NULL AND u.\"deletedAt\" IS NULL ORDER BY u.\"createdAt\" LIMIT 1")
     rnd() { node -e "console.log(require('crypto').randomBytes($1).toString('hex'))"; }
-    printf 'ENCRYPTION_KEY=%s\nSUPERADMIN_USER_IDS=%s\nMP_CLIENT_ID=sim-client\nMP_CLIENT_SECRET=%s\nMP_WEBHOOK_SECRET=%s\nMP_REDIRECT_URI=http://127.0.0.1:5175/api/payments/mp/oauth/callback\nMP_API_URL=http://127.0.0.1:4399\nMP_AUTH_URL=http://127.0.0.1:4399\nMP_TEST_TOKEN=true\nMP_ENABLED_TENANTS=6c9d34d2-29d0-4094-93a8-9abd1f5c9568\nAPP_URL=http://127.0.0.1:5175\nMP_SIM_WEBHOOK_URL=http://127.0.0.1:4299/api/payments/mp/webhook\n' "$(rnd 32)" "$SUPER" "$(rnd 16)" "$(rnd 24)" >> .env.test
+    printf 'ENCRYPTION_KEY=%s\nSUPERADMIN_USER_IDS=%s\nMP_CLIENT_ID=sim-client\nMP_CLIENT_SECRET=%s\nMP_WEBHOOK_SECRET=%s\nMP_REDIRECT_URI=http://127.0.0.1:%s/api/payments/mp/oauth/callback\nMP_API_URL=http://127.0.0.1:%s\nMP_AUTH_URL=http://127.0.0.1:%s\nMP_TEST_TOKEN=true\nMP_ENABLED_TENANTS=6c9d34d2-29d0-4094-93a8-9abd1f5c9568\nAPP_URL=http://127.0.0.1:%s\nMP_SIM_WEBHOOK_URL=http://127.0.0.1:%s/api/payments/mp/webhook\n' "$(rnd 32)" "$SUPER" "$(rnd 16)" "$(rnd 24)" "$FEP" "$MSP" "$MSP" "$FEP" "$BEP" >> .env.test
   fi
   # LOTE 308b: solo si la rama trae el lote: columnas del cupon en la carta, historial de marcas y opciones de impresion
   if [ -f src/modules/attendance/pin-lock.ts ]; then q -f "$D/_308b_migracion.sql" > /dev/null; echo "rc_migracion_308b=$?"; fi
@@ -51,7 +53,7 @@ if [ "$MODE" = "up" ]; then
   if [ -f src/modules/copilot/copilot.chat.ts ]; then
     q -f "$D/_321_migracion.sql" > /dev/null; echo "rc_migracion_321=$?"
     CK=$(node -e "console.log(require('crypto').randomBytes(16).toString('hex'))")
-    printf 'GEMINI_API_KEY=sim-%s\nGEMINI_API_BASE=http://127.0.0.1:4398\nCOPILOT_GEMINI_TIMEOUT_MS=5000\nGEMINI_MODEL_FALLBACK=gemini-sim-respaldo\n' "$CK" >> .env.test
+    printf 'GEMINI_API_KEY=sim-%s\nGEMINI_API_BASE=http://127.0.0.1:%s\nCOPILOT_GEMINI_TIMEOUT_MS=5000\nGEMINI_MODEL_FALLBACK=gemini-sim-respaldo\n' "$CK" "$CSP" >> .env.test
   fi
   # LOTE 322: solo si la rama trae las fichas genericas (columna customers.is_generic)
   if [ -f src/modules/customers/generic.ts ]; then q -f "$D/_322_migracion.sql" > /dev/null; echo "rc_migracion_322=$?"; fi
@@ -65,16 +67,19 @@ if [ "$MODE" = "up" ]; then
   if [ -d src/modules/delivery-zones ]; then
     q -f "$D/_314_migracion.sql" > /dev/null; echo "rc_migracion_314=$?"
     GK=$(node -e "console.log(require('crypto').randomBytes(16).toString('hex'))")
-    printf 'GOOGLE_MAPS_SERVER_KEY=sim-%s\nGOOGLE_MAPS_API_BASE=http://127.0.0.1:4397\nGOOGLE_ROUTES_API_BASE=http://127.0.0.1:4397\n' "$GK" >> .env.test # LOTE 321: la Routes API del 320 tambien va al simulado
+    printf 'GOOGLE_MAPS_SERVER_KEY=sim-%s\nGOOGLE_MAPS_API_BASE=http://127.0.0.1:%s\nGOOGLE_ROUTES_API_BASE=http://127.0.0.1:%s\n' "$GK" "$GSP" "$GSP" >> .env.test # LOTE 321: la Routes API del 320 tambien va al simulado
   fi
+  # LOTE UX2-COBRO: solo si la rama trae el cobro idempotente (columna aditiva payments."idempotencyKey")
+  if grep -q idempotencyKey src/modules/pos/pos.validation.ts; then q -f "$D/_ux2c_migracion.sql" > /dev/null; echo "rc_migracion_ux2c=$?"; fi
   : > "$LOG"
   # El backend lo arranca run.mjs: lanzado desde este bash moria sin traza a mitad de la corrida.
   exit 0
 fi
 if [ "$MODE" = "down" ]; then
   detener; sleep 3; detener; sleep 2
-  echo "listeners_4299=$(listeners 4299 | wc -l) listeners_5175=$(listeners 5175 | wc -l)"
+  echo "listeners_$BEP=$(listeners $BEP | wc -l) listeners_$FEP=$(listeners $FEP | wc -l)"
   if [ -f "$RUN/.e2e_horas" ]; then H=$(cat "$RUN/.e2e_horas"); if [ "$H" = "NULL" ]; then q -c "UPDATE tenants SET \"cartaBusinessHours\" = NULL WHERE id = '6c9d34d2-29d0-4094-93a8-9abd1f5c9568'"; else q -c "UPDATE tenants SET \"cartaBusinessHours\" = '$H'::jsonb WHERE id = '6c9d34d2-29d0-4094-93a8-9abd1f5c9568'"; fi; rm -f "$RUN/.e2e_horas"; echo "horas devueltas"; fi
+  if [ "$(q -c "SELECT count(*) FROM information_schema.columns WHERE table_name = 'payments' AND column_name = 'idempotencyKey'")" != "0" ]; then q -f "$D/_ux2c_rollback.sql" > /dev/null; echo "rc_rollback_ux2c=$?"; fi # LOTE UX2-COBRO
   if [ "$(q -c "SELECT count(*) FROM information_schema.tables WHERE table_name = 'image_library'")" != "0" ]; then q -f "$D/_338_rollback.sql" > /dev/null; echo "rc_rollback_338=$?"; fi # LOTE 338
   if [ "$(q -c "SELECT count(*) FROM information_schema.columns WHERE table_name = 'tenants' AND column_name = 'online_payments_enabled'")" != "0" ]; then q -f "$D/_324_rollback.sql" > /dev/null; echo "rc_rollback_324=$?"; fi # LOTE 324
   if [ "$(q -c "SELECT count(*) FROM information_schema.columns WHERE table_name = 'order_items' AND column_name = 'kds_archived_at'")" != "0" ]; then q -f "$D/_335_rollback.sql" > /dev/null; echo "rc_rollback_335=$?"; fi # TAREA 335
@@ -97,7 +102,7 @@ if [ "$MODE" = "down" ]; then
   if [ -e "$WORK/node_modules" ]; then echo "junction sigue: carpeta temporal NO borrada"; else rm -rf "$WORK"; fi
   rm -f "$H0F"
   "$PGB/pg_ctl.exe" -D "$PGD" stop -m fast > /dev/null; echo "postgres detenido rc=$?"
-  echo "listeners_5433=$(listeners 5433 | wc -l) backend_node_modules=$(ls "$BE/node_modules" | wc -l)"
+  echo "listeners_$PGP=$(listeners $PGP | wc -l) backend_node_modules=$(ls "$BE/node_modules" | wc -l)"
   exit 0
 fi
 echo "modo invalido: $MODE"; exit 2

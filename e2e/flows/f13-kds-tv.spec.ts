@@ -17,7 +17,7 @@ const pgBin = () => env().E2E_PG_BIN ?? 'C:/Users/Francisco/bullweb_pgtest/pgsql
 const pgData = () => env().E2E_PG_DATA ?? 'C:/Users/Francisco/bullweb_pgtest/data';
 
 function psql(sql: string): string {
-  const r = spawnSync(`${pgBin()}/psql.exe`, ['-h', '127.0.0.1', '-p', '5433', '-U', 'postgres', '-d', 'bullweb_test', '-X', '-A', '-t', '-q', '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8' });
+  const r = spawnSync(`${pgBin()}/psql.exe`, ['-h', '127.0.0.1', '-p', process.env.E2E_PG_PORT ?? '5433', '-U', 'postgres', '-d', 'bullweb_test', '-X', '-A', '-t', '-q', '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`psql rc=${r.status}: ${(r.stderr ?? '').slice(0, 300)}`);
   return (r.stdout ?? '').trim();
 }

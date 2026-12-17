@@ -12,6 +12,8 @@ import { useRestaurant } from '../../../contexts/RestaurantContext';
 import { EmitBoletaButton } from '../../../components/pos/EmitBoletaButton';
 import { applyOrderDiscount, discountInputAllowed, discountLimitHint, useAdminPin } from '../../../components/pos/discountControl';
 import { CashSessionRequiredNotice, isCashSessionRequired, CASH_SESSION_REQUIRED_MSG } from '../../../components/cash/CashSessionRequiredNotice'; // HOTFIX 299
+import { restaurantService } from '../../../services/restaurantService';
+import { esErrorDeRed, MSG_RED_PERDIDA, nuevoIntento, type CobroIntento } from '../../../utils/cobroIntento'; // LOTE UX2-COBRO
 
 interface TipSettings {
   enabled_dine_in:         boolean;
@@ -37,8 +39,14 @@ interface PaymentModalProps {
   discountOrderId?: string;
   onClose: () => void;
   /** Hotfix #256: tips = pagos de propina, cada uno con su propio medio */
-  onConfirm: (payments: Payment[], tips: Payment[], discount?: { type: 'PERCENTAGE' | 'FIXED'; value: number }, couponId?: string) => Promise<void>;
+  onConfirm: (payments: Payment[], tips: Payment[], discount?: { type: 'PERCENTAGE' | 'FIXED'; value: number }, couponId?: string, intento?: CobroIntento) => Promise<void>;
 }
+
+/** LOTE UX2-COBRO: estado de la revision de pagos tras un corte de red */
+type Revision =
+  | { estado: 'revisando' }
+  | { estado: 'sin_red' }
+  | { estado: 'listo'; pagado: number; propinas: number; pendiente: number };
 
 type Medium = string;
 
@@ -393,23 +401,54 @@ export const PaymentModal = ({
   const payments: Payment[] = payRows
     .filter(r => parseFloat(r.amount) > 0)
     .map(r => ({ method: r.method, amount: Math.round(parseFloat(r.amount)) }));
+
+  // ── LOTE UX2-COBRO: intento de cobro con clave estable hasta que sale bien ──
+  // Doble clic: el ref de "en curso" corta el segundo antes de que React pinte loading.
+  const intentoRef = useRef<CobroIntento | null>(null);
+  const enCursoRef = useRef(false);
+  const [revision, setRevision] = useState<Revision | null>(null);
+  const [revisionOrderId, setRevisionOrderId] = useState<string | null>(null);
+  // Tras un corte, los montos quedan fijos: el reintento manda las mismas filas con las mismas claves
+  const filasBloqueadas = revision !== null;
+  const revisionBloquea = revision?.estado === 'revisando' || revision?.estado === 'sin_red';
+
   // Hotfix #256 (D3): no se puede cobrar mientras la suma de pagos no cubra la venta
-  const confirmBlocked = loading || applyingDiscount || missing || (saleTotal > 0.5 && payments.length === 0);
+  const confirmBlocked = loading || applyingDiscount || missing || revisionBloquea || (saleTotal > 0.5 && payments.length === 0);
+
+  /** Relee los pagos de la orden y muestra lo pendiente real */
+  const revisarPagos = async (oid: string) => {
+    setRevision({ estado: 'revisando' });
+    const sale = await restaurantService.getSaleById(oid);
+    if (!sale) {
+      setRevision({ estado: 'sin_red' });
+      return;
+    }
+    const pagos = (sale.payments ?? []) as Array<{ amount: number; isTip?: boolean }>;
+    const pagado = pagos.filter(p => !p.isTip).reduce((s, p) => s + Number(p.amount || 0), 0);
+    const propinas = pagos.filter(p => p.isTip).reduce((s, p) => s + Number(p.amount || 0), 0);
+    const pendiente = Math.max(0, Math.round(Number(sale.total ?? 0) - pagado));
+    setRevision({ estado: 'listo', pagado: Math.round(pagado), propinas: Math.round(propinas), pendiente });
+  };
 
   const handleConfirm = async () => {
+    if (enCursoRef.current) return;
     setError('');
     if (confirmBlocked) return;
-    // Hotfix #257: un cambio de descuento sin aplicar se guarda en la orden antes de cobrar
-    if (canEditDiscount && discountDirty && !(await persistDiscount(currentDiscount))) return;
-    const tips: Payment[] = tipRows
-      .filter(r => parseFloat(r.amount) > 0)
-      .map(r => ({ method: r.method, amount: Math.round(parseFloat(r.amount)) }));
+    enCursoRef.current = true;
     try {
+      // Hotfix #257: un cambio de descuento sin aplicar se guarda en la orden antes de cobrar
+      if (canEditDiscount && discountDirty && !(await persistDiscount(currentDiscount))) return;
+      const tips: Payment[] = tipRows
+        .filter(r => parseFloat(r.amount) > 0)
+        .map(r => ({ method: r.method, amount: Math.round(parseFloat(r.amount)) }));
+      if (!intentoRef.current) intentoRef.current = nuevoIntento();
       setLoading(true);
       // Hotfix #257: el descuento ya está guardado en la orden; no se reenvía al cobrar.
       // El cupón se valida e incrementa atómicamente en el backend (registerPayment)
       // dentro de la misma transacción del pago.
-      await onConfirm(payments, tips, undefined, appliedCouponId ?? undefined);
+      await onConfirm(payments, tips, undefined, appliedCouponId ?? undefined, intentoRef.current);
+      intentoRef.current = null;
+      setRevision(null);
       setPaymentCompleted(true);
       setAppliedCouponId(null);
     } catch (e: any) {
@@ -417,10 +456,20 @@ export const PaymentModal = ({
       if (isCashSessionRequired(e)) {
         setCashRequired(e?.data?.error || CASH_SESSION_REQUIRED_MSG);
         setCashSessionActive(false);
+      } else if (esErrorDeRed(e)) {
+        // LOTE UX2-COBRO: no se sabe qué alcanzó a registrarse. Se bloquea Cobrar y se relee la orden.
+        const oid = e?.orderId || intentoRef.current?.orderId || orderId || null;
+        setRevisionOrderId(oid);
+        if (oid) {
+          await revisarPagos(oid);
+        } else {
+          setRevision({ estado: 'sin_red' });
+        }
       } else {
         setError(e.message || 'Error al procesar el pago');
       }
     } finally {
+      enCursoRef.current = false;
       setLoading(false);
     }
   };
@@ -543,7 +592,8 @@ export const PaymentModal = ({
 
             {/* ── COLUMNA DERECHA: Descuento / Propina / Pago ── */}
             <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-              <div className="flex-1 overflow-y-auto px-4 pt-3 pb-2 space-y-3 min-h-0">
+              {/* LOTE UX2-COBRO: tras un corte de red los montos quedan fijos (el reintento usa las mismas claves) */}
+              <fieldset disabled={filasBloqueadas} className={`flex-1 overflow-y-auto px-4 pt-3 pb-2 space-y-3 min-h-0 min-w-0 border-0 m-0 ${filasBloqueadas ? 'opacity-70' : ''}`}>
 
                 {/* DESCUENTO — un solo slot: manual, cupón o puntos */}
                 <section className={CARD}>
@@ -739,7 +789,7 @@ export const PaymentModal = ({
                     </div>
                   )}
                 </section>
-              </div>
+              </fieldset>
 
               {/* CTA — siempre visible */}
               <div className="px-4 py-3 border-t border-slate-200 flex-shrink-0 bg-white space-y-2">
@@ -761,6 +811,34 @@ export const PaymentModal = ({
                     <span className="font-semibold">{error}</span>
                   </div>
                 )}
+                {/* LOTE UX2-COBRO: corte de red durante el cobro */}
+                {revision?.estado === 'revisando' && (
+                  <div className={AMBER_NOTE} role="status" data-testid="cobro-revision">
+                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-amber-700 flex-shrink-0 mt-0.5" />
+                    <span className="font-semibold">{MSG_RED_PERDIDA}</span>
+                  </div>
+                )}
+                {revision?.estado === 'sin_red' && (
+                  <div className={`${AMBER_NOTE} flex-wrap`} role="status" data-testid="cobro-revision">
+                    <AlertTriangle size={16} className="flex-shrink-0 mt-0.5" />
+                    <span className="font-semibold flex-1">Sin conexión. Aún no se sabe qué pagos quedaron registrados. No cobres de nuevo hasta revisar.</span>
+                    <button
+                      type="button"
+                      onClick={() => (revisionOrderId ? revisarPagos(revisionOrderId) : setRevision(null))}
+                      className={BTN_OUTLINE}
+                    >
+                      Revisar de nuevo
+                    </button>
+                  </div>
+                )}
+                {revision?.estado === 'listo' && (
+                  <div className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-800 space-y-1" role="status" data-testid="cobro-revision">
+                    <p className="font-semibold">Revisamos la orden después del corte:</p>
+                    <p>Pagos registrados: <span className="font-bold">${fmt(revision.pagado)}</span>{revision.propinas > 0 && <> · propina: <span className="font-bold">${fmt(revision.propinas)}</span></>}</p>
+                    <p>Pendiente real: <span className="font-bold" data-testid="cobro-pendiente-real">${fmt(revision.pendiente)}</span></p>
+                    <p className="text-xs text-slate-500">Reintentar envía los mismos montos y no repite lo que ya quedó registrado.</p>
+                  </div>
+                )}
                 {dteIsConfigured && orderId && (
                   <EmitBoletaButton
                     orderId={orderId}
@@ -778,6 +856,8 @@ export const PaymentModal = ({
                       <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white" />
                       Procesando...
                     </>
+                  ) : revision?.estado === 'listo' ? (
+                    <>Reintentar cobro <span className="font-black">${fmt(finalTotal)}</span></>
                   ) : (
                     <>Cobrar <span className="font-black">${fmt(finalTotal)}</span></>
                   )}

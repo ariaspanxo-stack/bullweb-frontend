@@ -34,6 +34,7 @@ import { restaurantService } from '../services/restaurantService';
 import { posService } from '../services/posService';
 import { useToast } from '../components/Toast';
 import { getActiveCashRegister } from '../utils/enterpriseHelpers';
+import { claveFila, type CobroIntento } from '../utils/cobroIntento'; // LOTE UX2-COBRO
 import {
   cashRegistersService,
   type ActiveSessionResponse,
@@ -153,9 +154,9 @@ interface RestaurantContextValue {
   handleAddNote:              (itemId: string, note: string) => void;
   handleUpdateModifiers:      (itemId: string, modifiers: any[], unitPrice: number) => void;
   handleCheckout:             (customerId?: string, customerName?: string, discount?: { type: 'PERCENTAGE' | 'FIXED'; value: number }) => void;
-  handleConfirmPayment:       (payments: Payment[], tips: Payment[], discount?: { type: 'PERCENTAGE' | 'FIXED'; value: number }, couponId?: string) => Promise<void>;
+  handleConfirmPayment:       (payments: Payment[], tips: Payment[], discount?: { type: 'PERCENTAGE' | 'FIXED'; value: number }, couponId?: string, intento?: CobroIntento) => Promise<void>;
   handlePayOrderFromCard:     (order: Sale) => void;
-  handleConfirmOrderPayment:  (payments: Payment[], tips: Payment[], discount?: { type: 'PERCENTAGE' | 'FIXED'; value: number }, couponId?: string) => Promise<void>;
+  handleConfirmOrderPayment:  (payments: Payment[], tips: Payment[], discount?: { type: 'PERCENTAGE' | 'FIXED'; value: number }, couponId?: string, intento?: CobroIntento) => Promise<void>;
   handleSendToKitchen:        (customerId?: string, customerName?: string, customerPhone?: string, orderNote?: string) => Promise<void>;
   handleCreateMostradorOrder: (cart: CartItem[], customerName: string, deliveryPhone: string, pickupTime?: string, paymentMethod?: string, customerId?: string) => Promise<void>;
   handleCreateDeliveryOrder:  (cart: CartItem[], customerName: string, customerPhone: string, customerAddress: string, deliveryCity: string, deliveryNotes: string, deliveryCost: number, paymentMethod?: string, customerId?: string, cashAmount?: number) => Promise<void>;
@@ -791,10 +792,11 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
     tips: Payment[],
     discount?: { type: 'PERCENTAGE' | 'FIXED'; value: number },
     couponId?: string,
+    intento?: CobroIntento,
   ) => {
+    // LOTE UX2-COBRO: el reintento de un intento que ya creo la orden la reutiliza (no crea otra)
+    let orderId = activeOrderId || intento?.orderId || null;
     try {
-      let orderId = activeOrderId;
-
       if (!orderId) {
         if (!selectedTable) throw new Error('No hay mesa seleccionada');
         if (cart.length === 0)  throw new Error('El carrito está vacío');
@@ -830,40 +832,46 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
           return;
         }
         orderId = sale.id;
+        if (intento) intento.orderId = sale.id;
         setPendingOrderCustomerId(undefined);
       }
+      const oid: string = orderId;
 
       // Hotfix #256: value 0 = quitar un descuento previo de la orden
       if (discount) {
-        await restaurantService.applyDiscount(orderId, discount);
+        await restaurantService.applyDiscount(oid, discount);
       }
 
       // Hotfix #256: propinas primero, como pagos propios (isTip) con su medio
-      for (const tipPayment of tips) {
-        await restaurantService.addPayment(orderId, tipPayment, 0, undefined, true);
+      for (const [i, tipPayment] of tips.entries()) {
+        await restaurantService.addPayment(oid, tipPayment, 0, undefined, true, claveFila(intento, 'tip', i));
       }
 
-      for (const payment of payments) {
+      for (const [i, payment] of payments.entries()) {
         // couponId se envía solo en el último pago para que el backend lo valide
         // e incremente dentro de la misma transacción del pago.
-        const isLastPayment = payments.indexOf(payment) === payments.length - 1;
+        const isLastPayment = i === payments.length - 1;
         await restaurantService.addPayment(
-          orderId,
+          oid,
           payment,
           0,
           isLastPayment ? couponId : undefined,
+          false,
+          claveFila(intento, 'pay', i),
         );
       }
 
-      await restaurantService.closeSale(orderId);
+      await restaurantService.closeSale(oid);
 
       resetOrderState();
       setShowPaymentModal(false);
       await refreshAfterPayment();
 
       toast.success('¡Pago procesado exitosamente!');
-      setLastPaidOrderId(orderId);
+      setLastPaidOrderId(oid);
     } catch (error: any) {
+      // LOTE UX2-COBRO: el modal relee los pagos de esta orden si el error fue de red
+      if (error && typeof error === 'object' && orderId) error.orderId = orderId;
       throw error;
     }
   };
@@ -887,6 +895,7 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
     tips: Payment[],
     discount?: { type: 'PERCENTAGE' | 'FIXED'; value: number },
     couponId?: string,
+    intento?: CobroIntento,
   ) => {
     if (!orderForPayment) return;
     try {
@@ -896,19 +905,21 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
       }
 
       // Hotfix #256: propinas primero, como pagos propios (isTip) con su medio
-      for (const tipPayment of tips) {
-        await restaurantService.addPayment(orderForPayment.id, tipPayment, 0, undefined, true);
+      for (const [i, tipPayment] of tips.entries()) {
+        await restaurantService.addPayment(orderForPayment.id, tipPayment, 0, undefined, true, claveFila(intento, 'tip', i));
       }
 
-      for (const payment of payments) {
+      for (const [i, payment] of payments.entries()) {
         // couponId se envía solo en el último pago para que el backend lo valide
         // e incremente dentro de la misma transacción del pago.
-        const isLastPayment = payments.indexOf(payment) === payments.length - 1;
+        const isLastPayment = i === payments.length - 1;
         await restaurantService.addPayment(
           orderForPayment.id,
           payment,
           0,
           isLastPayment ? couponId : undefined,
+          false,
+          claveFila(intento, 'pay', i),
         );
       }
 
@@ -922,6 +933,7 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
       toast.success('¡Pago registrado exitosamente!');
       setLastPaidOrderId(orderForPayment.id);
     } catch (error: any) {
+      if (error && typeof error === 'object') error.orderId = orderForPayment.id; // LOTE UX2-COBRO
       throw error;
     }
   };

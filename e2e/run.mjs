@@ -233,8 +233,9 @@ if (bajar) {
   const l = limpiar(); console.log(`limpieza local rc=${l.rc}: ${l.out.trim()}`);
   const st = psqlFile(resolve(here, 'sql/stock_local_restaurar.sql')); console.log(`stock local repuesto rc=${st.rc} ${st.out.trim()}`);
   const u = psqlFile(resolve(here, 'sql/usuarios_borrar.sql')); console.log(`usuarios locales fuera rc=${u.rc}: ${u.out.trim()}`);
-  console.log(montaje('down').out.trim());
-  process.exit(0);
+  const md = montaje('down'); console.log(md.out.trim());
+  if (/identicas=NO/.test(md.out)) console.log('MESAS DEL SANDBOX CAMBIARON DE ESTADO: revisar antes del proximo montaje'); // INTEGRACION-1218
+  process.exit(/identicas=NO/.test(md.out) ? 1 : 0);
 }
 let rc = 1;
 let antes = [];
@@ -311,7 +312,8 @@ try {
     if (!sinMontaje && !mantener) {
       const u = psqlFile(resolve(here, 'sql/usuarios_borrar.sql'));
       console.log(`usuarios locales fuera rc=${u.rc}: ${u.out.trim()}`);
-      console.log(montaje('down').out.trim());
+      const md = montaje('down'); console.log(md.out.trim());
+      if (/identicas=NO/.test(md.out)) { console.log('MESAS DEL SANDBOX CAMBIARON DE ESTADO: revisar antes del proximo montaje'); rc = rc || 1; } // INTEGRACION-1218
     }
   } else {
     const s = bash(['_deploy/_aud/run.sh', '_deploy/_aud/_e2e_sandbox_limpieza.sh']);

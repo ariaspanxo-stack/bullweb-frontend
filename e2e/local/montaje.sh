@@ -12,6 +12,10 @@ RUN="$PGD/../run"; WORK="$RUN/_e2e_backend"; H0F="$RUN/.e2e_huella"; LOG="$RUN/b
 OFF="${E2E_OFFSET:-0}"; PPG="${E2E_PG_PORT:-$((5433 + OFF))}"; PBE="${E2E_BACKEND_PORT:-$((4299 + OFF))}"; PPV="${E2E_FRONT_PORT:-$((5175 + OFF))}"; PG_="${E2E_GSIM_PORT:-$((4397 + OFF))}"; PM_="${E2E_COP_PORT:-$((4398 + OFF))}"; PMP="${E2E_MP_PORT:-$((4399 + OFF))}"
 q() { "$PGB/psql.exe" -h 127.0.0.1 -p $PPG -U postgres -d bullweb_test -X -A -t -q -v ON_ERROR_STOP=1 "$@"; }
 HQ=$(sed -n '/^HQ="/,/subscriptions s))"$/p' "$D/_288b_bateria_local.sh" | sed -e '1s/^HQ="//' -e '$s/"$//' -e 's/[\]"/"/g')
+# INTEGRACION-1218: chequeo APARTE de la huella (8bfa87ed no cambia): estado ocupada/libre de cada mesa del sandbox al subir y al bajar.
+# La base trae 17 mesas ocupadas viejas; falla si alguna mesa cambia de estado (p. ej. una queda ocupada sin pedido tras un spec cortado).
+MQ="SELECT id || ':' || status FROM tables WHERE \"tenantId\"::text = '6c9d34d2-29d0-4094-93a8-9abd1f5c9568' ORDER BY id"
+M0F="$RUN/.e2e_mesas"
 # netstat desde Git Bash no siempre lista 4299: se pregunta por PowerShell. Los procesos se detienen por linea de comando (ver memoria del montaje).
 listeners() { powershell.exe -NoProfile -Command "(Get-NetTCPConnection -State Listen -LocalPort $1 -ErrorAction SilentlyContinue).OwningProcess" | tr -d '\r' | sort -u | grep -v '^0$'; }
 # HOTFIX-UX1-2: registro de PID por ventana. run.mjs pasa E2E_VENTANA (su carpeta frontend) y E2E_REGISTRO (archivo en su e2e/.run).
@@ -37,6 +41,7 @@ if [ "$MODE" = "up" ]; then
   echo "t0=$(q -c "SELECT now()")" >> "$REG"
   if [ "$(q -c "SELECT count(*) FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'trackStock'")" != "0" ]; then echo "== bullweb_test YA TIENE la migracion 288b: ABORTADO SIN TOCAR NADA"; exit 1; fi
   q -c "$HQ" > "$H0F"; echo "HUELLA ANTES E2E: $(cat "$H0F")"
+  q -c "$MQ" > "$M0F"; echo "MESAS ANTES: total=$(wc -l < "$M0F") ocupadas=$(grep -c -v ':AVAILABLE$' "$M0F")"
   q -c "ALTER DATABASE bullweb_test SET timezone TO 'UTC'"
   q -f "$D/_288b_migracion.sql" 2>&1 | grep -v NOTICE; echo "rc_migracion=${PIPESTATUS[0]}"
   q -f "$D/_304_migracion.sql"; echo "rc_migracion_304=$?"
@@ -116,6 +121,16 @@ if [ "$MODE" = "down" ]; then
   q -c "DROP TABLE _bk288b_products_stock, _bk288b_product_movements"
   q -c "ALTER DATABASE bullweb_test RESET timezone"
   H0=$(cat "$H0F"); H1=$(q -c "$HQ"); echo "HUELLA DESPUES: $H1 ; identica=$([ "$H0" = "$H1" ] && echo si || echo NO)"
+  RCM=0
+  if [ -f "$M0F" ]; then
+    M1=$(q -c "$MQ")
+    if [ "$(cat "$M0F")" = "$M1" ]; then echo "MESAS DESPUES: ocupadas=$(echo "$M1" | grep -c -v ':AVAILABLE$') ; identicas=si"
+    else
+      RCM=3; echo "MESAS DESPUES: ocupadas=$(echo "$M1" | grep -c -v ':AVAILABLE$') ; identicas=NO"
+      diff <(echo "$(cat "$M0F")") <(echo "$M1") | grep '^[<>]' | sed -e 's/^</MESA ANTES/' -e 's/^>/MESA DESPUES/'
+    fi
+    rm -f "$M0F"
+  else echo "MESAS: sin foto de subida (montaje anterior a INTEGRACION-1218)"; fi
   # La junction se quita primero: borrar a traves de ella vaciaria node_modules del backend.
   [ -e "$WORK/node_modules" ] && MSYS_NO_PATHCONV=1 cmd /c rmdir "$(cygpath -w "$WORK/node_modules")"
   if [ -e "$WORK/node_modules" ]; then echo "junction sigue: carpeta temporal NO borrada"; else rm -rf "$WORK"; fi
@@ -124,6 +139,6 @@ if [ "$MODE" = "down" ]; then
   if [ -n "$PGPID" ] && [ "$PGPID" = "$PGA" ]; then "$PGB/pg_ctl.exe" -D "$PGD" stop -m fast > /dev/null; echo "postgres detenido rc=$?"; else echo "postgres NO detenido: PID $PGA no es el que arranco esta ventana ($PGPID)"; fi
   rm -f "$DUENO" "$REG"
   echo "listeners_$PPG=$(listeners $PPG | wc -l) backend_node_modules=$(ls "$BE/node_modules" | wc -l)"
-  exit 0
+  exit $RCM # INTEGRACION-1218: 3 = alguna mesa del sandbox cambio de estado (todo lo demas ya se bajo)
 fi
 echo "modo invalido: $MODE"; exit 2

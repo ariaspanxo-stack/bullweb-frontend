@@ -190,7 +190,7 @@ test('F22 mesero: corte de red en el cobro, revisa la mesa y no cobra dos veces'
     await expect(page.getByText('Ocupadas', { exact: true })).toBeVisible({ timeout: 60000 });
     const tabSeccion = page.getByRole('button', { name: mesa.section, exact: true });
     if (mesa.section && await tabSeccion.isVisible().catch(() => false)) await tabSeccion.click();
-    const tarjeta = page.getByRole('button').filter({ hasText: new RegExp(`^\\s*${mesa.number}(?!\\d)\\s*Ocupada`) }).first();
+    const tarjeta = page.getByRole('button').filter({ hasText: new RegExp(`^\\s*(?:[^·]+·\\s*)?${mesa.number}(?!\\d)\\s*Ocupada`) }).first(); // INTEGRACION-1218: con LOTE UX3 MESAS la tarjeta antepone "Seccion ·" si el numero se repite
     await expect(tarjeta).toBeVisible({ timeout: 60000 });
     await shot(page, F, '06a_mesero_mesas');
     await tarjeta.click();

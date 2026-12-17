@@ -3,6 +3,7 @@
 // - Al conectar: UNA peticion de pendientes; GET /qr-orders/online/count UNA vez por carga del panel.
 // - Despues la cuenta del menu la mantiene el socket (pedido nuevo +1, rechazo en otro equipo -1) sin pedir la cuenta.
 // - Con 3 pendientes al abrir el panel: UN aviso "3 pedidos nuevos" y un solo sonido.
+// - Sondeo de respaldo cada 120 s solo con la pestana visible; con el socket sano no duplica aviso ni sonido.
 // - Al volver a primer plano: sin peticiones en vuelo repetidas (3 avisos seguidos = 1 en vuelo + 1 al terminar) y sin duplicados.
 import { test, expect, shot, goto, loginPanel, api, creds, pausaApi } from '../lib/base';
 import { spawnSync } from 'node:child_process';
@@ -20,7 +21,7 @@ function psql(sql: string): string {
 test.beforeAll(() => assertFlow(F));
 
 test('F24 aviso QR: pedido enviado mientras el socket conecta suena en 5 s (3 corridas), una peticion y cuenta por socket', async ({ page }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(480_000);
   const c = creds();
   await page.setViewportSize({ width: 1366, height: 768 });
 
@@ -145,6 +146,19 @@ test('F24 aviso QR: pedido enviado mientras el socket conecta suena en 5 s (3 co
       expect(reg.lista, 'peticiones de pendientes').toBe(2);
       expect(reg.maxEnVuelo, 'nunca dos en vuelo').toBe(1);
       expect(reg.cuenta, 'sin GET online/count').toBe(0);
+      await expect(badge).toHaveText('1');
+    });
+
+    await test.step('sondeo de respaldo a los 120 s con la pestana visible: 1 lectura, sin aviso ni sonido duplicado', async () => {
+      reg.lista = 0; reg.cuenta = 0; reg.maxEnVuelo = 0;
+      const t0 = await page.evaluate(() => Date.now());
+      await expect.poll(() => reg.lista, { timeout: 130_000, intervals: [2000] }).toBe(1);
+      await page.waitForTimeout(1500);
+      const osciladores = await page.evaluate((t) => ((window as any).__bwPitidos as number[]).filter((x) => x >= t).length, t0);
+      expect(osciladores, 'sin sonido: el pedido ya estaba en el aviso').toBe(0);
+      expect(reg.cuenta, 'sin GET online/count').toBe(0);
+      await expect(page.getByRole('heading', { name: 'Nuevo pedido' })).toHaveCount(1);
+      await expect(page.getByTestId('qr-aviso-varios')).toHaveCount(0);
       await expect(badge).toHaveText('1');
     });
 

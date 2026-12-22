@@ -39,6 +39,7 @@ export interface PrintSettings {
   kdHeaderText:     string;
   kdFooterText:     string;
   kdPrintCancel:    boolean;
+  kdExpireMinutes:  number; // LOTE-POST-CADENA: minutos en cola antes de vencer (comandas y pre-cuentas)
 }
 
 export const PRINT_SETTINGS_DEFAULTS: PrintSettings = {
@@ -71,6 +72,7 @@ export const PRINT_SETTINGS_DEFAULTS: PrintSettings = {
   kdHeaderText:     '',
   kdFooterText:     '',
   kdPrintCancel:    false,
+  kdExpireMinutes:  30,
 };
 
 // ─── Service ─────────────────────────────────────────────────────────────────

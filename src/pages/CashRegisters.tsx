@@ -2,6 +2,7 @@ import { createPortal } from 'react-dom';
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { cashRegistersService } from '@/services/cashRegistersService';
+import { isCash, OCULTO_HASTA_CONTAR } from '../components/cash/arqueoCiego'; // LOTE-POST-CADENA
 import Button from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useConfirm } from '@/hooks/useConfirm';
@@ -436,7 +437,7 @@ function CloseSessionModal({ register, onClose, onSave, loading }: {
   onSave: (data: any) => void;
   loading: boolean;
 }) {
-  const [closingCash, setClosingCash] = useState('0');
+  const [closingCash, setClosingCash] = useState(''); // LOTE-POST-CADENA: vacio = arqueo a ciegas
   const [notes, setNotes] = useState('');
   const [cuadre, setCuadre] = useState<CuadreData | null>(null);
   const [cuadreLoading, setCuadreLoading] = useState(true);
@@ -449,7 +450,8 @@ function CloseSessionModal({ register, onClose, onSave, loading }: {
   }, [register.id]);
 
   const closing = Number(closingCash) || 0;
-  const diff = cuadre ? closing - cuadre.expectedCash : null;
+  const ciego = closingCash.trim() === '';
+  const diff = cuadre && !ciego ? closing - cuadre.expectedCash : null;
 
   return (
     createPortal(<div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 text-slate-900">
@@ -480,14 +482,21 @@ function CloseSessionModal({ register, onClose, onSave, loading }: {
                     {cuadre.byMethod.map((m) => (
                       <tr key={m.method} className="border-b border-slate-100 last:border-0">
                         <td className="py-1 text-slate-700 capitalize">{m.method}</td>
-                        <td className="py-1 text-center text-slate-500">{m.count}</td>
-                        <td className="py-1 text-right font-medium text-slate-800">{fmtCLP(m.total)}</td>
+                        <td className="py-1 text-center text-slate-500">{ciego && isCash(m.method) ? '-' : m.count}</td>
+                        {ciego && isCash(m.method)
+                          ? <td className="py-1 text-right text-xs text-slate-500">{OCULTO_HASTA_CONTAR}</td>
+                          : <td className="py-1 text-right font-bold text-slate-800">{fmtCLP(m.total)}</td>}
                       </tr>
                     ))}
                   </tbody>
                 </table>
               )}
-              <div className="pt-2 space-y-1 border-t border-slate-200 text-sm">
+              {ciego ? (
+                <p data-testid="cajas-arqueo-oculto" className="pt-2 border-t border-slate-200 text-sm text-slate-600">
+                  Apertura y efectivo esperado: se muestran al ingresar tu conteo.
+                </p>
+              ) : (
+              <div data-testid="cajas-arqueo-esperado" className="pt-2 space-y-1 border-t border-slate-200 text-sm">
                 <div className="flex justify-between text-slate-600">
                   <span>Apertura de caja</span>
                   <span>{fmtCLP(cuadre.openingCash)}</span>
@@ -501,6 +510,7 @@ function CloseSessionModal({ register, onClose, onSave, loading }: {
                   <span>{fmtCLP(cuadre.expectedCash)}</span>
                 </div>
               </div>
+              )}
             </>
           ) : (
             <p className="text-sm text-slate-400">No hay sesión abierta o no se pudieron calcular los datos.</p>
@@ -514,6 +524,7 @@ function CloseSessionModal({ register, onClose, onSave, loading }: {
               type="number"
               min="0"
               value={closingCash}
+              placeholder="0"
               onChange={e => setClosingCash(e.target.value)}
               className="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
             />
@@ -548,7 +559,7 @@ function CloseSessionModal({ register, onClose, onSave, loading }: {
           </button>
           <Button
             onClick={() => onSave({ closingCash: closing, notes: notes || undefined })}
-            disabled={loading}
+            disabled={loading || ciego}
             className="bg-red-600 hover:bg-red-700"
           >
             {loading ? 'Cerrando...' : 'Cerrar sesión'}

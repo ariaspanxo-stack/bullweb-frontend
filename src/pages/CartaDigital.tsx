@@ -1388,7 +1388,9 @@ function CartSheet({
                     <span className={`font-semibold text-sm ${isActive ? 'text-white' : 'text-gray-300'}`}>
                       {method.id === MP_PAY_ID ? 'Pagar con Mercado Pago' : method.name}
                     </span>
-                    <p className="text-xs text-gray-500">{method.id === MP_PAY_ID ? (orderType === 'delivery' ? 'El local confirma el costo de envío y luego pagas' : 'Pagas en línea antes de que preparen tu pedido') : (PAYMENT_DESC[method.name.toLowerCase()] ?? PAYMENT_DESC[method.id] ?? '')}</p>
+                    <p className="text-xs text-gray-500">{method.id === MP_PAY_ID ? (envioDelivery != null /* LOTE-POST-CADENA: envio ya calculado */
+                      ? <span data-testid="carta-mp-total">Pagas <span className="font-bold">{fmtCLP(payTotal)}</span> {envioDelivery === 0 ? '(envío gratis)' : <>(incluye envío <span className="font-bold">{fmtCLP(envioDelivery)}</span>)</>}</span>
+                      : orderType === 'delivery' ? 'El local confirma el costo de envío y luego pagas' : 'Pagas en línea antes de que preparen tu pedido') : (PAYMENT_DESC[method.name.toLowerCase()] ?? PAYMENT_DESC[method.id] ?? '')}</p>
                   </div>
                   {isActive && <CheckCircle className="w-5 h-5 shrink-0" style={{ color: themeColor }} />}
                 </button>

@@ -1,0 +1,124 @@
+// F26 (LOTE-POST-CADENA, solo bullweb_test): arqueo a ciegas en las tres pantallas de cierre y vencimiento de la cola de impresion.
+// Los montos ocultos se leen del cuadre del backend: ninguno puede estar en pantalla antes del conteo y todos aparecen despues.
+import { test, expect, shot, goto, loginPanel, api, creds, pausaApi } from '../lib/base';
+import type { Locator, Page } from '@playwright/test';
+import { spawnSync } from 'node:child_process';
+import { assertFlow, loadEnvFile, MARK, puerto, SANDBOX_TENANT_ID as TA } from '../lib/guard';
+
+const F = 'F26';
+test.beforeAll(() => assertFlow(F));
+function psql(sql: string): string {
+  const r = spawnSync(`${loadEnvFile().E2E_PG_BIN}/psql.exe`, ['-h', '127.0.0.1', '-p', String(puerto(5433)), '-U', 'postgres', '-d', 'bullweb_test', '-X', '-A', '-t', '-q', '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`psql rc=${r.status}: ${(r.stderr ?? '').slice(0, 300)}`);
+  return (r.stdout ?? '').trim();
+}
+const visto = async (z: Locator, n: number) => new RegExp(`(^|[^\\d.])${n.toLocaleString('es-CL').replace(/\./g, '\\.')}(?![\\d.]*\\d)`).test((await z.innerText()).replace(/\s+/g, ' '));
+
+async function turnoAbierto(page: Page) {
+  await goto(page, '/restaurant');
+  await page.getByRole('button', { name: 'Mostrador' }).click();
+  const abrir = page.getByRole('button', { name: 'Abrir', exact: true });
+  await expect(abrir.or(page.getByText('Turno abierto', { exact: true })).first()).toBeVisible();
+  if (await abrir.isVisible()) {
+    await abrir.click();
+    await page.getByPlaceholder('0', { exact: true }).fill('41230');
+    await page.getByRole('button', { name: 'Abrir turno' }).click();
+  }
+  await expect(page.getByText('Turno abierto', { exact: true })).toBeVisible();
+}
+
+test('F26 arqueo a ciegas completo: POS, Cajas y Ventas > Arqueos', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const token = await loginPanel(page, creds().admin);
+  await turnoAbierto(page);
+  const ef = psql(`SELECT id FROM payment_methods WHERE "tenantId" = '${TA}' AND active AND lower(name) = 'efectivo' LIMIT 1`);
+  const deb = psql(`SELECT id FROM payment_methods WHERE "tenantId" = '${TA}' AND active AND lower(name) LIKE 'd_bito%' LIMIT 1`);
+  const prod = psql(`SELECT id FROM products p WHERE p."tenantId" = '${TA}' AND p.available AND p."deletedAt" IS NULL AND p.price >= 3000 AND NOT EXISTS (SELECT 1 FROM product_modifiers pm WHERE pm."productId" = p.id AND pm.required) ORDER BY p.price DESC LIMIT 1`);
+  const o = await api(page, 'POST', '/pos/orders', token, { type: 'TAKEAWAY', customerName: `${MARK}F26`, items: [{ productId: prod, quantity: 2 }] });
+  expect(o.status, o.text.slice(0, 200)).toBeLessThan(300);
+  const total = Math.round(Number(o.data.total)); const parte = Math.round(total * 0.37) + 7;
+  for (const b of [{ paymentMethodId: ef, amount: 1213, isTip: true }, { paymentMethodId: ef, amount: parte }, { paymentMethodId: deb, amount: total - parte }]) {
+    const r = await api(page, 'POST', `/pos/orders/${o.data.id}/payment`, token, b); expect(r.status, r.text.slice(0, 200)).toBeLessThan(300);
+  }
+  const reg = (await api(page, 'GET', '/cash-registers/active', token)).data;
+  const c = (await api(page, 'GET', `/cash-registers/${reg.id}/cuadre`, token)).data;
+  const sec: Record<string, number> = { apertura: c.openingCash, ventas_efectivo: c.cashSales, propinas_efectivo: c.tips.cash, total_ventas: c.totalSales, esperado: c.expectedCash };
+  for (const k of Object.keys(sec)) { sec[k] = Math.round(Number(sec[k])); if (sec[k] <= 0) { expect(k, 'solo la apertura puede ser 0').toBe('apertura'); delete sec[k]; } }
+  test.info().annotations.push({ type: 'observacion', description: JSON.stringify(sec) });
+  const revisar = async (z: Locator, debe: boolean, donde: string) => { for (const [k, n] of Object.entries(sec)) expect(await visto(z, n), `${donde}: ${k} ${n} ${debe ? 'visible' : 'oculto'}`).toBe(debe); };
+
+  await test.step('POS: modal Cierre de turno', async () => {
+    await page.reload(); await page.getByRole('button', { name: 'Cerrar turno' }).first().click();
+    const m = page.locator('div.fixed').filter({ hasText: 'Cierre de turno' }).last();
+    await expect(page.getByTestId('arqueo-esperado-oculto')).toBeVisible({ timeout: 30000 });
+    await revisar(m, false, 'POS antes'); await shot(page, F, '01_pos_a_ciegas');
+    const conteo = page.getByPlaceholder('0', { exact: true }).last();
+    await conteo.fill(String(sec.esperado)); await expect(page.getByTestId('arqueo-kpis')).toBeVisible();
+    await revisar(m, true, 'POS despues'); await m.getByText('Resumen del turno').scrollIntoViewIfNeeded(); await shot(page, F, '02_pos_con_conteo');
+    await conteo.fill(''); await expect(page.getByTestId('arqueo-esperado-oculto')).toBeVisible(); await revisar(m, false, 'POS conteo borrado');
+    await m.getByRole('button', { name: 'Cancelar' }).click();
+  });
+  await test.step('Cajas: modal Cerrar sesion', async () => {
+    await goto(page, '/cash-registers'); await page.getByTitle('Cerrar sesión').first().click();
+    await expect(page.getByTestId('cajas-arqueo-oculto')).toBeVisible({ timeout: 30000 });
+    const m = page.locator('div.fixed').filter({ hasText: 'Cuadre de caja' }).last();
+    await revisar(m, false, 'Cajas antes'); await expect(m.getByRole('button', { name: 'Cerrar sesión' })).toBeDisabled(); await shot(page, F, '03_cajas_a_ciegas');
+    await m.locator('input[type=number]').fill(String(sec.esperado)); await expect(page.getByTestId('cajas-arqueo-esperado')).toBeVisible();
+    // esta pantalla nunca mostro el total de ventas ni las propinas: se revisan los demas
+    for (const k of ['apertura', 'ventas_efectivo', 'esperado']) if (sec[k]) expect(await visto(m, sec[k]), `Cajas despues: ${k}`).toBe(true);
+    await shot(page, F, '04_cajas_con_conteo'); await m.getByRole('button', { name: 'Cancelar' }).click();
+  });
+  await test.step('Ventas > Arqueos: turno abierto', async () => {
+    await goto(page, '/sales'); await page.getByRole('button', { name: 'Arqueos', exact: true }).click();
+    await expect(page.getByTestId('arqueos-esperado-oculto')).toBeVisible({ timeout: 30000 });
+    const p = page.locator('div.w-96').filter({ hasText: 'Segun Sistema' }).last();
+    await revisar(p, false, 'Arqueos antes'); await expect(page.getByText('Oculto', { exact: true })).toHaveCount(2);
+    await expect(p.getByText('Diferencia efectivo')).toHaveCount(0); await expect(p.getByRole('button', { name: /Confirmar/ })).toBeDisabled();
+    await shot(page, F, '05_arqueos_a_ciegas');
+    await p.locator('input[type=number]').first().fill(String(sec.esperado)); await expect(page.getByTestId('arqueos-esperado')).toBeVisible();
+    await revisar(p, true, 'Arqueos despues'); await expect(p.getByText('Cuadre', { exact: true })).toBeVisible(); await shot(page, F, '06_arqueos_con_conteo');
+  });
+});
+
+test('F26 impresion vencida: aviso en el POS, Vencida en Impresoras, Reintentar y plazo configurable', async ({ page }) => {
+  test.setTimeout(240_000);
+  const [AG, PR, J1, J2, J3] = ['a1', 'a2', 'a3', 'a4', 'a5'].map((x) => `9057ca26-0000-4000-8000-0000000000${x}`);
+  const limpiar = () => psql(`DELETE FROM print_jobs WHERE printer_id = '${PR}'; DELETE FROM printers WHERE id = '${PR}'; DELETE FROM print_agents WHERE id = '${AG}'`);
+  const filaAjustes = psql(`SELECT count(*) FROM print_settings WHERE "tenantId" = '${TA}'`);
+  let unido = false;
+  page.on('websocket', (ws) => ws.on('framesent', (f) => { if (String(f.payload).includes('joinTenantRoom')) unido = true; }));
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await loginPanel(page, creds().admin);
+  try {
+    limpiar();
+    await goto(page, '/restaurant'); await expect.poll(() => unido, { timeout: 30000 }).toBe(true); await page.waitForTimeout(1000);
+    psql(`INSERT INTO print_agents (id, name, api_key, "tenantId") VALUES ('${AG}', 'F26 agente', 'f26-agente-local', '${TA}'); INSERT INTO printers (id, name, type, agent_id, "tenantId") VALUES ('${PR}', 'F26 Cocina', 'kitchen', '${AG}', '${TA}');
+      INSERT INTO print_jobs (id, printer_id, agent_id, "tenantId", payload, created_at) VALUES ('${J1}', '${PR}', '${AG}', '${TA}', '{"trigger": "kitchen", "order_number": "F26-VIEJA"}', now() - interval '45 minutes'),
+      ('${J2}', '${PR}', '${AG}', '${TA}', '{"trigger": "precuenta", "order_number": "F26-PRECUENTA"}', now() - interval '45 minutes'), ('${J3}', '${PR}', '${AG}', '${TA}', '{"trigger": "receipt", "order_number": "F26-RECIBO"}', now() - interval '45 minutes')`);
+    await pausaApi();
+    const r = await page.request.get('/api/admin/agents/pending-ext', { headers: { 'x-api-key': 'f26-agente-local' } });
+    expect(((await r.json()).data ?? []).map((x: any) => x.id), 'solo sale el recibo').toEqual([J3]);
+    await expect(page.getByText(/2 impresion\(es\) vencieron sin salir/)).toBeVisible({ timeout: 15000 }); await shot(page, F, '07_pos_aviso_vencidas');
+
+    await goto(page, '/admin/printers');
+    const fila = page.locator('tr, li, div.bg-white').filter({ hasText: 'F26 Cocina' }).filter({ has: page.getByTitle('Ver historial de trabajos') }).last();
+    await fila.getByTitle('Ver historial de trabajos').click();
+    const cola = page.locator('div.fixed').filter({ hasText: 'Cola — F26 Cocina' }).last();
+    await expect(cola.getByText('Vencida', { exact: true })).toHaveCount(2, { timeout: 30000 }); await shot(page, F, '08_impresoras_vencida');
+    await cola.locator('div.rounded-xl').filter({ hasText: '#F26-VIEJA' }).getByTitle('Reintentar').click();
+    await expect.poll(() => psql(`SELECT status FROM print_jobs WHERE id = '${J1}'`)).toBe('pending');
+    await expect(cola.getByText('Vencida', { exact: true })).toHaveCount(1, { timeout: 15000 });
+
+    await goto(page, '/settings/print'); await page.getByRole('button', { name: /B\. Comandas/ }).click();
+    const plazo = page.getByTestId('print-vencimiento'); await expect(plazo).toHaveValue('30');
+    expect((await plazo.boundingBox())!.height, 'alto minimo 44').toBeGreaterThanOrEqual(44);
+    await plazo.selectOption('60'); await expect.poll(() => psql(`SELECT "kdExpireMinutes" FROM print_settings WHERE "tenantId" = '${TA}'`), { timeout: 15000 }).toBe('60');
+    await page.reload(); await page.getByRole('button', { name: /B\. Comandas/ }).click(); await expect(plazo).toHaveValue('60'); await plazo.scrollIntoViewIfNeeded(); await shot(page, F, '09_ajuste_plazo');
+    await page.setViewportSize({ width: 390, height: 844 }); await plazo.scrollIntoViewIfNeeded(); await shot(page, F, '10_ajuste_plazo_390');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'sin desborde a 390').toBe(true);
+  } finally {
+    limpiar();
+    if (filaAjustes === '0') psql(`DELETE FROM print_settings WHERE "tenantId" = '${TA}'`); else psql(`UPDATE print_settings SET "kdExpireMinutes" = 30 WHERE "tenantId" = '${TA}'`);
+  }
+});

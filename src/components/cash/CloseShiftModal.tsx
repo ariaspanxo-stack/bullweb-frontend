@@ -16,6 +16,7 @@ import {
   type CuadreItem,
   type CuadreTips,
 } from '../../services/cashRegistersService';
+import { isCash, OCULTO_HASTA_CONTAR } from './arqueoCiego'; // LOTE-POST-CADENA
 import toast from 'react-hot-toast';
 import { format, formatDistanceStrict } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -28,10 +29,6 @@ interface CloseShiftModalProps {
 }
 
 const formatCLP = (n: number) => '$' + Math.round(Math.abs(n)).toLocaleString('es-CL');
-
-function isCash(methodName: string): boolean {
-  return /efectivo|cash|contado/i.test(methodName);
-}
 
 // HOTFIX 299 (B2-02/B2-03): resumen del cierre. La diferencia viene SOLO de session.difference
 // (efectivo contado - efectivo esperado); esta pantalla no la recalcula.
@@ -88,13 +85,15 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
   const faltaJustificar = needsJustification && justification.trim().length < 5;
 
   // Hotfix #256: propinas aparte de las ventas (mismo estilo que el desglose)
-  const renderTips = (tips?: CuadreTips) => {
+  const renderTips = (tips?: CuadreTips, ciego = false) => {
     if (!tips || tips.total <= 0) return null;
     return (
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
           <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide">Propinas</p>
-          <span className="text-sm font-bold text-gray-800">{formatCLP(tips.total)}</span>
+          {ciego
+            ? <span className="text-xs text-slate-500">{OCULTO_HASTA_CONTAR}</span>
+            : <span className="text-sm font-bold text-gray-800">{formatCLP(tips.total)}</span>}
         </div>
         {tips.byMethod.map((p) => (
           <div
@@ -107,9 +106,11 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
                 : <CreditCard className="w-4 h-4 text-slate-500" />
               }
               <span className="text-sm font-medium text-gray-700">{p.method}</span>
-              <span className="text-xs text-gray-400">({p.count})</span>
+              {!(ciego && isCash(p.method)) && <span className="text-xs text-gray-400">({p.count})</span>}
             </div>
-            <span className="text-sm font-bold text-gray-800">{formatCLP(p.total)}</span>
+            {ciego && isCash(p.method)
+              ? <span className="text-xs text-slate-500">{OCULTO_HASTA_CONTAR}</span>
+              : <span className="text-sm font-bold text-gray-800">{formatCLP(p.total)}</span>}
           </div>
         ))}
       </div>
@@ -469,8 +470,9 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
                   );
                 })()}
 
-                {/* KPIs */}
-                <div className="grid grid-cols-2 gap-2">
+                {/* KPIs: LOTE-POST-CADENA, recien con el conteo escrito (el total menos los otros medios deja ver el efectivo) */}
+                {closingCash && (
+                <div data-testid="arqueo-kpis" className="grid grid-cols-2 gap-2">
                   <div className="bg-gray-50 rounded-2xl p-3 text-center">
                     <p className="text-sm font-black text-gray-800 leading-tight">
                       {formatCLP(cuadre.totalSales)}
@@ -484,6 +486,7 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
                     <p className="text-xs text-gray-400 mt-0.5">Apertura</p>
                   </div>
                 </div>
+                )}
 
                 {/* Desglose por método de pago */}
                 {cuadre.byMethod.length > 0 && (
@@ -499,19 +502,21 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
                             : <CreditCard className="w-4 h-4 text-slate-500" />
                           }
                           <span className="text-sm font-medium text-gray-700">{p.method}</span>
+                          {!(isCash(p.method) && !closingCash) && (
                           <span className="text-xs text-gray-400">
                             ({p.count} pago{p.count !== 1 ? 's' : ''})
                           </span>
+                          )}
                         </div>
-                        <span className="text-sm font-bold text-gray-800">
-                          {formatCLP(p.total)}
-                        </span>
+                        {isCash(p.method) && !closingCash
+                          ? <span className="text-xs text-slate-500">{OCULTO_HASTA_CONTAR}</span>
+                          : <span className="text-sm font-bold text-gray-800">{formatCLP(p.total)}</span>}
                       </div>
                     ))}
                   </div>
                 )}
 
-                {renderTips(cuadre.tips)}
+                {renderTips(cuadre.tips, !closingCash)}
 
                 {/* LOTE MP-A: pagos en linea sin turno adoptados al abrir este turno, aparte de los cobros del turno */}
                 {Number((cuadre as { onlineAdopted?: { count: number } }).onlineAdopted?.count ?? 0) > 0 && (
@@ -528,7 +533,7 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
                 {/* Efectivo esperado: LOTE UX2-POS (H07) arqueo a ciegas, se muestra recien con el conteo escrito */}
                 {!closingCash ? (
                   <div data-testid="arqueo-esperado-oculto" className="bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-sm text-slate-600">
-                    Efectivo esperado en caja: se muestra al ingresar tu conteo.
+                    Apertura, total de ventas y efectivo esperado: se muestran al ingresar tu conteo.
                   </div>
                 ) : (
                 <div data-testid="arqueo-esperado" className="bg-orange-50 border border-orange-100 rounded-2xl px-4 py-3">

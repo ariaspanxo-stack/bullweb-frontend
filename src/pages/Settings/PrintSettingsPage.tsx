@@ -563,6 +563,27 @@ export default function PrintSettingsPage() {
           />
         </Card>
 
+        {/* LOTE-POST-CADENA: vencimiento de la cola de impresion */}
+        <Card title="Vencimiento">
+          <Row
+            label="No imprimir si lleva en cola más de"
+            description="Comandas y pre-cuentas atrasadas (impresora o computador apagado) no salen: quedan como Vencida en Impresoras"
+            control={
+              <select
+                data-testid="print-vencimiento"
+                aria-label="Minutos antes de vencer"
+                value={cfg.kdExpireMinutes}
+                onChange={e => update('kdExpireMinutes', Number(e.target.value))}
+                className="min-h-[44px] px-3 text-sm font-medium bg-white text-slate-700 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-400"
+              >
+                {[...new Set([15, 30, 60, 120, 240, cfg.kdExpireMinutes])].sort((a, b) => a - b).map(m => (
+                  <option key={m} value={m}>{m} minutos</option>
+                ))}
+              </select>
+            }
+          />
+        </Card>
+
         {/* CARD 2 — Encabezado y pie */}
         <Card title="Encabezado y Pie de Comanda">
           <Row

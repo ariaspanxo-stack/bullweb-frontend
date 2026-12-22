@@ -8,6 +8,7 @@ import QRCode from 'qrcode';
 import api from '../services/api';
 import { paymentMethodsService, type PaymentMethod } from '../services/paymentMethodsService';
 import { useAuthStore } from '../store/authStore';
+import { CompartirCarta } from '../components/carta/CompartirCarta'; // LOTE-CARTA-SHARE
 import {
   ExternalLink, Download, Copy, Check,
   Smartphone, Eye, QrCode, Loader2,
@@ -131,6 +132,7 @@ export default function CartaQRPage() {
   const [cartaTheme,      setCartaTheme]      = useState('#f97316');
   const [cartaTagline,    setCartaTagline]    = useState('');
   const [cartaSlug,       setCartaSlug]       = useState('');
+  const [cartaShortUrl,   setCartaShortUrl]   = useState<string | null>(null); // LOTE-CARTA-SHARE
   const [slugEdit,        setSlugEdit]        = useState('');
   const [slugEditMode,    setSlugEditMode]    = useState(false);
   const [savingSlug,      setSavingSlug]      = useState(false);
@@ -183,6 +185,7 @@ export default function CartaQRPage() {
       .then(res => {
         const s = res.data?.data ?? res.data ?? {};
         if (s.cartaLogo)      setCartaLogo(s.cartaLogo);
+        setCartaShortUrl(s.cartaShortUrl ?? null); // LOTE-CARTA-SHARE
         if (s.cartaBannerUrl) setCartaBanner(s.cartaBannerUrl);
         if (s.cartaThemeColor)setCartaTheme(s.cartaThemeColor);
         if (s.cartaTagline)   setCartaTagline(s.cartaTagline);
@@ -506,6 +509,16 @@ export default function CartaQRPage() {
     a.click();
   };
 
+  // LOTE-CARTA-SHARE: link para compartir (dominio corto si ya esta activo) y QR general, sin la mesa elegida
+  const linkCompartir = cartaShortUrl && resolvedSlug ? `${cartaShortUrl}/${resolvedSlug}` : baseCartaUrl;
+  const descargarQrGeneral = async () => {
+    const url = await QRCode.toDataURL(baseCartaUrl, { width: 512, margin: 2, errorCorrectionLevel: 'H', color: { dark: qrFgColor, light: qrBgColor } });
+    const a    = document.createElement('a');
+    a.href     = await composeQrWithLogo(url, cartaLogo);
+    a.download = 'carta-qr.png';
+    a.click();
+  };
+
   // ── Descargar SVG (generar aparte) ───────────────────────────
   const handleDownloadSVG = async () => {
     try {
@@ -788,6 +801,9 @@ export default function CartaQRPage() {
         <p className="text-gray-500 mt-1 text-sm">
           Genera y gestiona el QR que tus clientes escanean para ver la carta
         </p>
+        <div className="mt-3">
+          <CompartirCarta link={linkCompartir} onDescargarQr={descargarQrGeneral} />
+        </div>
       </div>
 
       {/* Tabs */}

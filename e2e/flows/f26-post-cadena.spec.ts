@@ -1,6 +1,6 @@
 // F26 (LOTE-POST-CADENA, solo bullweb_test): arqueo a ciegas en las tres pantallas de cierre y vencimiento de la cola de impresion.
 // Los montos ocultos se leen del cuadre del backend: ninguno puede estar en pantalla antes del conteo y todos aparecen despues.
-import { test, expect, shot, goto, loginPanel, api, creds, pausaApi } from '../lib/base';
+import { test, expect, shot, goto, loginPanel, api, creds, esperarCupoGuarda, pausaApi } from '../lib/base';
 import type { Locator, Page } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import { assertFlow, loadEnvFile, MARK, puerto, SANDBOX_TENANT_ID as TA } from '../lib/guard';
@@ -70,7 +70,7 @@ test('F26 arqueo a ciegas completo: POS, Cajas y Ventas > Arqueos', async ({ pag
     await shot(page, F, '04_cajas_con_conteo'); await m.getByRole('button', { name: 'Cancelar' }).click();
   });
   await test.step('Ventas > Arqueos: turno abierto', async () => {
-    await goto(page, '/sales'); await page.getByRole('button', { name: 'Arqueos', exact: true }).click();
+    await goto(page, '/sales'); await page.getByRole('button', { name: 'Arqueos de Caja', exact: true }).click();
     await expect(page.getByTestId('arqueos-esperado-oculto')).toBeVisible({ timeout: 30000 });
     const p = page.locator('div.w-96').filter({ hasText: 'Segun Sistema' }).last();
     await revisar(p, false, 'Arqueos antes'); await expect(page.getByText('Oculto', { exact: true })).toHaveCount(2);
@@ -110,11 +110,18 @@ test('F26 impresion vencida: aviso en el POS, Vencida en Impresoras, Reintentar 
     await expect.poll(() => psql(`SELECT status FROM print_jobs WHERE id = '${J1}'`)).toBe('pending');
     await expect(cola.getByText('Vencida', { exact: true })).toHaveCount(1, { timeout: 15000 });
 
-    await goto(page, '/settings/print'); await page.getByRole('button', { name: /B\. Comandas/ }).click();
+    // La pagina parte con los valores de fabrica hasta que responde el servidor: se espera (y se mira) esa respuesta
+    const leido = async (abrir: () => Promise<unknown>) => {
+      await esperarCupoGuarda('ajustes');
+      const resp = page.waitForResponse((x) => x.url().endsWith('/api/settings/print') && x.request().method() === 'GET', { timeout: 90000 });
+      await abrir(); const x = await resp; expect(x.status(), 'GET ajustes').toBe(200); const m = (await x.json()).data.kdExpireMinutes;
+      await page.getByRole('button', { name: /B\. Comandas/ }).click(); return m;
+    };
+    expect(await leido(() => goto(page, '/settings/print')), 'servidor').toBe(30);
     const plazo = page.getByTestId('print-vencimiento'); await expect(plazo).toHaveValue('30');
     expect((await plazo.boundingBox())!.height, 'alto minimo 44').toBeGreaterThanOrEqual(44);
     await plazo.selectOption('60'); await expect.poll(() => psql(`SELECT "kdExpireMinutes" FROM print_settings WHERE "tenantId" = '${TA}'`), { timeout: 15000 }).toBe('60');
-    await page.reload(); await page.getByRole('button', { name: /B\. Comandas/ }).click(); await expect(plazo).toHaveValue('60'); await plazo.scrollIntoViewIfNeeded(); await shot(page, F, '09_ajuste_plazo');
+    await page.waitForTimeout(1500); expect(await leido(() => page.reload()), 'servidor tras recargar').toBe(60); await expect(plazo).toHaveValue('60'); await plazo.scrollIntoViewIfNeeded(); await shot(page, F, '09_ajuste_plazo');
     await page.setViewportSize({ width: 390, height: 844 }); await plazo.scrollIntoViewIfNeeded(); await shot(page, F, '10_ajuste_plazo_390');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'sin desborde a 390').toBe(true);
   } finally {

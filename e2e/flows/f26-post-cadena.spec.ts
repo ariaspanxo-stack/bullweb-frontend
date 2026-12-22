@@ -154,7 +154,12 @@ test('F26 Cajero: efectivo oculto en arqueo parcial, Exportar, /caja, Movimiento
   const [AG, PR] = ['b1', 'b2'].map((x) => `9057ca26-0000-4000-8000-0000000000${x}`);
   const activas = psql(`SELECT string_agg(quote_literal(id::text), ',') FROM printers WHERE "tenantId" = '${TA}' AND type = 'receipt' AND is_active`);
   const limpiar = () => psql(`DELETE FROM print_jobs WHERE printer_id = '${PR}'; DELETE FROM printers WHERE id = '${PR}'; DELETE FROM print_agents WHERE id = '${AG}'${activas ? `; UPDATE printers SET is_active = true WHERE id::text IN (${activas})` : ''}`);
-  const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, acceptDownloads: true }); await guardContext(ctx, violations); const caj = await ctx.newPage();
+  const abrir = async () => { const c = await browser.newContext({ viewport: { width: 1366, height: 768 }, acceptDownloads: true }); await guardContext(c, violations); return c; };
+  // El Cajero de plantilla solo tiene "Ventas de hoy"; las pestanas de caja aparecen si el local le da sales.view: se le da durante la prueba y se repone
+  const rol = psql(`SELECT "roleId" FROM users WHERE "tenantId"::text = '${TA}' AND lower(email) = lower('${creds().cajero.email}') LIMIT 1`);
+  expect(psql(`SELECT name FROM roles WHERE id = '${rol}'`), 'rol del usuario de prueba').toBe('Cajero');
+  psql(`DROP TABLE IF EXISTS _bkf26_rol; CREATE TABLE _bkf26_rol AS SELECT id, permissions FROM roles WHERE id = '${rol}'`);
+  let ctx = await abrir(); let caj = await ctx.newPage();
   const excel = async (p: Page, boton: RegExp) => { const d = p.waitForEvent('download', { timeout: 60000 }); await p.getByRole('button', { name: boton }).click(); const wb = XLSX.read(readFileSync((await (await d).path())!)); return Object.values(wb.Sheets).flatMap((h) => (XLSX.utils.sheet_to_json(h, { header: 1 }) as unknown[][])); };
   const enExcel = (filas: unknown[][], n: number) => filas.some((f) => f.some((c) => c === n || c === -n));
   const ticket = async (p: Page) => { psql(`DELETE FROM print_jobs WHERE printer_id = '${PR}'`); await p.getByRole('button', { name: 'Imprimir arqueo parcial' }).click(); await expect.poll(() => psql(`SELECT count(*) FROM print_jobs WHERE printer_id = '${PR}'`), { timeout: 70000 }).toBe('1'); return Buffer.from(JSON.parse(psql(`SELECT payload FROM print_jobs WHERE printer_id = '${PR}'`)).rendered.b64, 'base64').toString('utf8'); };
@@ -165,13 +170,17 @@ test('F26 Cajero: efectivo oculto en arqueo parcial, Exportar, /caja, Movimiento
     if (activas) psql(`UPDATE printers SET is_active = false WHERE id::text IN (${activas})`);
     psql(`INSERT INTO print_agents (id, name, api_key, "tenantId") VALUES ('${AG}', 'F26 caja', 'f26-agente-caja', '${TA}'); INSERT INTO printers (id, name, type, agent_id, "tenantId") VALUES ('${PR}', 'F26 Caja', 'receipt', '${AG}', '${TA}')`);
     await esperarCupoGuarda('login cajero'); await loginPanel(caj, creds().cajero);
+    await goto(caj, '/sales'); await expect(caj.getByText('Ventas de hoy. Selecciona una venta para reimprimir.')).toBeVisible({ timeout: 70000 });
+    for (const t of ['Movimientos de caja', 'Arqueos de Caja']) await expect(caj.getByRole('button', { name: t, exact: true })).toHaveCount(0);
+    await ctx.close(); psql(`UPDATE roles SET permissions = (CASE WHEN jsonb_typeof(permissions::jsonb) = 'array' THEN permissions::jsonb ELSE '[]'::jsonb END) || '["sales.view"]'::jsonb WHERE id = '${rol}'`);
+    ctx = await abrir(); caj = await ctx.newPage(); await esperarCupoGuarda('login cajero 2'); await loginPanel(caj, creds().cajero);
     for (const [p, debe, quien] of [[caj, false, 'Cajero'], [page, true, 'Administrador']] as const) {
       await test.step(quien, async () => {
         await esperarCupoGuarda(quien);
         await goto(p, '/caja'); const ap = p.getByTestId('caja-apertura'); await expect(ap).toBeVisible({ timeout: 70000 }); await expect(p.getByText('En curso').first()).toBeVisible({ timeout: 70000 });
         if (sec.apertura) expect(await visto(ap, sec.apertura), `${quien} /caja encabezado`).toBe(debe);
         await revisar(p.locator('div.divide-y > div').filter({ hasText: 'En curso' }).first(), debe ? ['apertura'] : todas, debe, `${quien} /caja`); await shot(p, F, `11_caja_${quien}`);
-        await goto(p, '/sales'); await p.getByRole('button', { name: 'Movimientos de caja', exact: true }).click();
+        await goto(p, '/sales'); await p.getByRole('button', { name: 'Movimientos de caja', exact: true }).click({ timeout: 70000 });
         const fila = p.locator('tbody tr').filter({ hasText: 'Abierto' }).first(); await expect(fila).toBeVisible({ timeout: 70000 }); await fila.click(); await expect(p.getByText('Apertura de caja').first()).toBeVisible({ timeout: 70000 });
         for (const z of [fila, p.locator('tbody tr').filter({ hasText: 'Apertura de caja' }).first()]) await revisar(z, debe ? ['apertura'] : todas, debe, `${quien} Movimientos`); await expect(p.getByText('No incluye el turno abierto')).toHaveCount(debe ? 0 : 1); await shot(p, F, `12_movimientos_${quien}`);
         const mov = await excel(p, /Exportar Excel/); if (sec.apertura) expect(enExcel(mov, sec.apertura), `${quien} Excel de Movimientos`).toBe(debe);
@@ -188,5 +197,5 @@ test('F26 Cajero: efectivo oculto en arqueo parcial, Exportar, /caja, Movimiento
         const cx = await excel(p, /Exportar|Excel/); if (sec.apertura) expect(enExcel(cx, sec.apertura), `${quien} Excel de Cajas`).toBe(debe);
       });
     }
-  } finally { limpiar(); await ctx.close(); }
+  } finally { limpiar(); psql(`UPDATE roles r SET permissions = b.permissions FROM _bkf26_rol b WHERE b.id = r.id; DROP TABLE _bkf26_rol`); await ctx.close(); }
 });

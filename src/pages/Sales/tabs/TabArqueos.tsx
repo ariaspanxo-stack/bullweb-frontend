@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw, Loader2, FileDown, ChevronRight, Check, PlusCircle, Trash2, TrendingUp, TrendingDown, AlertTriangle, Clock, User, Info, Printer } from 'lucide-react';
 import { exportSheet } from '@/utils/exportExcel';
 import { cashRegistersService } from '@/services/cashRegistersService';
-import { isCash, OCULTO_HASTA_CONTAR } from '../../../components/cash/arqueoCiego'; // LOTE-POST-CADENA
+import { isCash, OCULTO, OCULTO_HASTA_CONTAR, useEsCajero } from '../../../components/cash/arqueoCiego'; // LOTE-POST-CADENA
 import toast from 'react-hot-toast';
 import { usePermission } from '@/hooks/usePermission';
 import { createPortal } from 'react-dom'; // HOTFIX 299
@@ -61,6 +61,7 @@ function LiveDuration({ openedAt }: { openedAt: string }) {
 export const TabArqueos = () => {
   const qc = useQueryClient();
 
+  const esCajero = useEsCajero();
   const canIncome  = usePermission('cash_movements.income');
   const canExpense = usePermission('cash_movements.expense');
 
@@ -273,7 +274,8 @@ export const TabArqueos = () => {
 
   // HOTFIX 271 — imprimir arqueo en la impresora de caja (la de pre-cuenta); sin impresora el backend avisa
   const printArqueoMutation = useMutation({
-    mutationFn: (sessionId: string) => cashRegistersService.printArqueo(sessionId),
+    mutationFn: (sessionId: string) => cashRegistersService.printArqueo(
+      sessionId, isActiveSelected && sessionId === selectedSession?.id && !ciego ? efectivoDeclarado : null),
     onSuccess: (r: any) => toast.success(`${r?.partial ? 'Arqueo parcial' : 'Arqueo'} enviado a ${r?.printer ?? 'la impresora'}.`),
     onError: (e: any) => toast.error(e?.data?.error ?? e?.response?.data?.error ?? e?.message ?? 'No se pudo imprimir el arqueo'),
   });
@@ -294,7 +296,10 @@ export const TabArqueos = () => {
     // BUG-2: closingByMethod persistido en la sesión tiene prioridad
     const closingByMethod = (selectedSession as any)?.closingByMethod as Record<string, number> | null | undefined
       ?? cuadre?.closingByMethod as Record<string, number> | null | undefined;
-    const rows: any[] = byMethod.map((m: any) => ({
+    const tapar = esCajero && ciego; // LOTE-POST-CADENA: Cajero sin conteo
+    const rows: any[] = byMethod.map((m: any) => tapar && isCash(m.method) ? {
+      Metodo: METHOD_LABELS[m.method] ?? m.method, Transacciones: OCULTO, 'Sistema (CLP)': OCULTO, 'Usuario (CLP)': '', 'Diferencia (CLP)': OCULTO,
+    } : ({
       Metodo: METHOD_LABELS[m.method] ?? m.method,
       Transacciones: m.count,
       'Sistema (CLP)': m.total,
@@ -306,18 +311,18 @@ export const TabArqueos = () => {
     for (const t of tipsByMethod) {
       rows.push({
         Metodo: `Propinas - ${METHOD_LABELS[t.method] ?? t.method}`,
-        Transacciones: t.count,
-        'Sistema (CLP)': t.total,
+        Transacciones: tapar && isCash(t.method) ? OCULTO : t.count,
+        'Sistema (CLP)': tapar && isCash(t.method) ? OCULTO : t.total,
         'Usuario (CLP)': 0,
-        'Diferencia (CLP)': -t.total,
+        'Diferencia (CLP)': tapar && isCash(t.method) ? OCULTO : -t.total,
       });
     }
     // HOTFIX 299 (B2-03): el total de todos los medios es informativo; la diferencia del arqueo
     // es solo la de efectivo (session.difference = contado - esperado)
     rows.push({
       Metodo: 'TOTAL (todos los medios)',
-      Transacciones: byMethod.reduce((s: number, m: any) => s + m.count, 0),
-      'Sistema (CLP)': sistemaTotal,
+      Transacciones: tapar ? OCULTO : byMethod.reduce((s: number, m: any) => s + m.count, 0),
+      'Sistema (CLP)': tapar ? OCULTO : sistemaTotal,
       'Usuario (CLP)': isActiveSelected
         ? totalUsuario
         : Object.values(((selectedSession as any)?.closingByMethod ?? {}) as Record<string, number>).reduce((s, v) => s + (Number(v) || 0), 0),
@@ -326,9 +331,9 @@ export const TabArqueos = () => {
     rows.push({
       Metodo: 'EFECTIVO esperado vs contado',
       Transacciones: '',
-      'Sistema (CLP)': isActiveSelected ? expectedCash : ((selectedSession as any)?.snapshotExpectedCash ?? ''),
-      'Usuario (CLP)': isActiveSelected ? efectivoDeclarado : (selectedSession?.closingCash ?? ''),
-      'Diferencia (CLP)': isActiveSelected ? diferencia : (closedDifference ?? ''),
+      'Sistema (CLP)': tapar ? OCULTO : isActiveSelected ? expectedCash : ((selectedSession as any)?.snapshotExpectedCash ?? ''),
+      'Usuario (CLP)': tapar ? '' : isActiveSelected ? efectivoDeclarado : (selectedSession?.closingCash ?? ''),
+      'Diferencia (CLP)': tapar ? OCULTO : isActiveSelected ? diferencia : (closedDifference ?? ''),
     });
     const label = selectedSession ? `Arqueo_${selectedSession.openedAt?.slice(0, 10) ?? 'Caja'}` : 'Arqueo_Caja';
     exportSheet(rows, label);

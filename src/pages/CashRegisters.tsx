@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom';
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { cashRegistersService } from '@/services/cashRegistersService';
-import { isCash, OCULTO_HASTA_CONTAR } from '../components/cash/arqueoCiego'; // LOTE-POST-CADENA
+import { isCash, OCULTO, OCULTO_HASTA_CONTAR, useEsCajero } from '../components/cash/arqueoCiego'; // LOTE-POST-CADENA
 import Button from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useConfirm } from '@/hooks/useConfirm';
@@ -52,6 +52,7 @@ function StatusBadge({ open }: { open: boolean }) {
 export default function CashRegisters() {
   const qc = useQueryClient();
   const { confirm: confirmDialog, dialogProps } = useConfirm();
+  const esCajero = useEsCajero(); // LOTE-POST-CADENA
   const [tab, setTab] = useState<'registers' | 'sessions'>('registers');
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
   const [editingRegister, setEditingRegister] = useState<any>(null);
@@ -118,7 +119,7 @@ export default function CashRegisters() {
       Caja: s.register?.name ?? '—',
       Apertura: s.openedAt ? new Date(s.openedAt).toLocaleString('es-CL') : '—',
       Cierre: s.closedAt ? new Date(s.closedAt).toLocaleString('es-CL') : '—',
-      'Efectivo apertura': s.openingCash ?? 0,
+      'Efectivo apertura': esCajero && s.status === 'OPEN' ? OCULTO : s.openingCash ?? 0,
       'Efectivo cierre': s.closingCash ?? 0,
       Estado: s.status,
       Notas: s.notes ?? '',
@@ -289,7 +290,7 @@ export default function CashRegisters() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-slate-600">{fmtDate(s.closedAt)}</td>
-                    <td className="px-4 py-3 text-slate-700">{fmtCLP(s.openingCash)}</td>
+                    <td className="px-4 py-3 text-slate-700">{esCajero && s.status === 'OPEN' ? OCULTO : fmtCLP(s.openingCash)}</td>
                     <td className="px-4 py-3 text-slate-700">{fmtCLP(s.closingCash)}</td>
                     <td className="px-4 py-3">
                       <StatusBadge open={s.status === 'OPEN'} />

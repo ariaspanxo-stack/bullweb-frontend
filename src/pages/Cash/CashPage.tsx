@@ -9,6 +9,7 @@ import {
   AlertTriangle, Loader2,
 } from 'lucide-react';
 import { cashRegistersService } from '../../services/cashRegistersService';
+import { OCULTO, useEsCajero } from '../../components/cash/arqueoCiego'; // LOTE-POST-CADENA
 
 function formatCLP(n: number): string {
   return new Intl.NumberFormat('es-CL', {
@@ -19,6 +20,7 @@ function formatCLP(n: number): string {
 }
 
 export function CashPage() {
+  const esCajero = useEsCajero(); // no ve la apertura del turno abierto
 
   // Sesión activa
   const { data: active, isLoading: activeLoading } = useQuery({
@@ -79,7 +81,7 @@ export function CashPage() {
             {active?.isOpen && active.session && (
               <div className="text-right">
                 <p className="text-sm font-semibold text-gray-700">
-                  Apertura: {formatCLP(active.session.openingCash)}
+                  Apertura: <span data-testid="caja-apertura">{esCajero ? 'oculta hasta el conteo' : formatCLP(active.session.openingCash)}</span>
                 </p>
                 <p className="text-xs text-gray-400">
                   Desde {format(new Date(active.session.openedAt), 'HH:mm')}
@@ -175,7 +177,7 @@ export function CashPage() {
 
                       {/* Apertura */}
                       <div>
-                        <p className="text-sm font-bold text-gray-700">{formatCLP(Number(s.openingCash))}</p>
+                        <p className="text-sm font-bold text-gray-700">{esCajero && s.status === 'OPEN' ? OCULTO : formatCLP(Number(s.openingCash))}</p>
                         <p className="text-xs text-gray-400">apertura</p>
                       </div>
 

@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { exportSheet, clp, fmtDateTime } from '@/utils/exportExcel';
 import { cashRegistersService } from '@/services/cashRegistersService';
+import { OCULTO, useEsCajero } from '@/components/cash/arqueoCiego'; // LOTE-POST-CADENA
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 const fmt = (v: number) =>
@@ -35,6 +36,8 @@ interface SessionMovementsState {
 
 // ─── Componente ──────────────────────────────────────────────────────────────
 export const TabMovimientos = () => {
+  const esCajero = useEsCajero();
+  const tapar = (s: any): boolean => esCajero && s?.status === 'OPEN'; // apertura del turno abierto: oculta hasta el conteo
   const [expandedId,    setExpandedId]    = useState<string | null>(null);
   const [movementsMap, setMovementsMap]  = useState<Record<string, SessionMovementsState>>({});
 
@@ -48,7 +51,7 @@ export const TabMovimientos = () => {
   const sessions: any[] = data?.sessions ?? [];
 
   // ── KPIs globales ────────────────────────────────────────────────────────
-  const totalOpeningCash = sessions.reduce((s, r) => s + Number(r.openingCash ?? 0), 0);
+  const totalOpeningCash = sessions.reduce((s, r) => s + (tapar(r) ? 0 : Number(r.openingCash ?? 0)), 0);
   // Agregar CASH_IN / CASH_OUT de todas las sesiones ya cargadas
   const allLoadedEntries = Object.values(movementsMap)
     .filter((m: any) => !m.loading && !m.error)
@@ -65,8 +68,8 @@ export const TabMovimientos = () => {
         'Tipo':        'Apertura de caja',
         'Descripción': `Caja: ${s.cash_register?.name ?? '—'}`,
         'Usuario':     s.openedBy?.name ?? '—',
-        'Monto (CLP)': Number(s.openingCash ?? 0),
-        'Monto fmt':   clp(Number(s.openingCash ?? 0)),
+        'Monto (CLP)': tapar(s) ? OCULTO : Number(s.openingCash ?? 0),
+        'Monto fmt':   tapar(s) ? OCULTO : clp(Number(s.openingCash ?? 0)),
       }];
       if (s.closedAt) out.push({
         'Fecha/Hora':  fmtDateTime(new Date(s.closedAt)),
@@ -165,6 +168,7 @@ export const TabMovimientos = () => {
             <div>
               <p className="text-sm text-gray-600 mb-1">Fondo apertura</p>
               <p className="text-2xl font-bold text-slate-700">{fmt(totalOpeningCash)}</p>
+              {sessions.some(tapar) && <p className="text-xs text-gray-500 mt-1">No incluye el turno abierto</p>}
             </div>
             <DollarSign className="text-slate-500" size={32} />
           </div>
@@ -258,7 +262,7 @@ export const TabMovimientos = () => {
                           {s.status === 'OPEN' ? 'Abierto' : 'Cerrado'}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-sm text-right text-gray-700">{fmt(Number(s.openingCash ?? 0))}</td>
+                      <td className="px-4 py-3 text-sm text-right text-gray-700">{tapar(s) ? OCULTO : fmt(Number(s.openingCash ?? 0))}</td>
                       <td className="px-4 py-3 text-sm text-right text-gray-700">
                         {s.closingCash != null ? fmt(Number(s.closingCash)) : '—'}
                       </td>
@@ -308,7 +312,7 @@ export const TabMovimientos = () => {
                                           entry.type === 'CASH_OUT' ? 'text-red-600' : 'text-gray-700'
                                         }`}>
                                           {entry.type === 'CASH_IN' ? '+' : entry.type === 'CASH_OUT' ? '−' : ''}
-                                          {fmt(entry.amount)}
+                                          {entry.type === 'OPEN' && tapar(s) ? OCULTO : fmt(entry.amount)}
                                         </span>
                                       </div>
                                       {entry.reason && (

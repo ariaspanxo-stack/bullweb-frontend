@@ -72,7 +72,7 @@ test('F26 arqueo a ciegas completo: POS, Cajas y Ventas > Arqueos', async ({ pag
   await test.step('Ventas > Arqueos: turno abierto', async () => {
     await goto(page, '/sales'); await page.getByRole('button', { name: 'Arqueos de Caja', exact: true }).click();
     await expect(page.getByTestId('arqueos-esperado-oculto')).toBeVisible({ timeout: 30000 });
-    const p = page.locator('div.w-96').filter({ hasText: 'Segun Sistema' }).last();
+    const p = page.locator('div.border-l').filter({ hasText: 'Segun Sistema' }).last();
     await revisar(p, false, 'Arqueos antes'); await expect(page.getByText('Oculto', { exact: true })).toHaveCount(2);
     await expect(p.getByText('Diferencia efectivo')).toHaveCount(0); await expect(p.getByRole('button', { name: /Confirmar/ })).toBeDisabled();
     await shot(page, F, '05_arqueos_a_ciegas');
@@ -120,7 +120,12 @@ test('F26 impresion vencida: aviso en el POS, Vencida en Impresoras, Reintentar 
     expect(await leido(() => goto(page, '/settings/print')), 'servidor').toBe(30);
     const plazo = page.getByTestId('print-vencimiento'); await expect(plazo).toHaveValue('30');
     expect((await plazo.boundingBox())!.height, 'alto minimo 44').toBeGreaterThanOrEqual(44);
-    await plazo.selectOption('60'); await expect.poll(() => psql(`SELECT "kdExpireMinutes" FROM print_settings WHERE "tenantId" = '${TA}'`), { timeout: 15000 }).toBe('60');
+    // La guarda de la suite puede retener el PATCH hasta 61 s (tope de 120 /api por minuto): se espera la respuesta, no un plazo fijo
+    const guardado = page.waitForResponse((x) => x.url().endsWith('/api/settings/print') && x.request().method() === 'PATCH', { timeout: 90000 });
+    const t0 = Date.now(); await plazo.selectOption('60'); const g = await guardado;
+    console.log(`[F26] PATCH ajustes ${g.status()} en ${Date.now() - t0} ms, enviado ${g.request().postDataJSON().kdExpireMinutes}`);
+    expect(g.status(), 'PATCH ajustes').toBe(200); expect((await g.json()).data.kdExpireMinutes, 'devuelto').toBe(60);
+    expect(psql(`SELECT "kdExpireMinutes" FROM print_settings WHERE "tenantId" = '${TA}'`), 'en la BD').toBe('60');
     await page.waitForTimeout(1500); expect(await leido(() => page.reload()), 'servidor tras recargar').toBe(60); await expect(plazo).toHaveValue('60'); await plazo.scrollIntoViewIfNeeded(); await shot(page, F, '09_ajuste_plazo');
     await page.setViewportSize({ width: 390, height: 844 }); await plazo.scrollIntoViewIfNeeded(); await shot(page, F, '10_ajuste_plazo_390');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'sin desborde a 390').toBe(true);

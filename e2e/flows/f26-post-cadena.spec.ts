@@ -159,6 +159,7 @@ test('F26 Cajero: efectivo oculto en arqueo parcial, Exportar, /caja, Movimiento
   const rol = psql(`SELECT "roleId" FROM users WHERE "tenantId"::text = '${TA}' AND lower(email) = lower('${creds().cajero.email}') LIMIT 1`);
   expect(psql(`SELECT name FROM roles WHERE id = '${rol}'`), 'rol del usuario de prueba').toBe('Cajero');
   psql(`DROP TABLE IF EXISTS _bkf26_rol; CREATE TABLE _bkf26_rol AS SELECT id, permissions FROM roles WHERE id = '${rol}'`);
+  const dar = (perm: string) => psql(`UPDATE roles SET permissions = permissions::jsonb || '["${perm}"]'::jsonb WHERE id = '${rol}'`);
   let ctx = await abrir(); let caj = await ctx.newPage();
   const excel = async (p: Page, boton: RegExp) => { const d = p.waitForEvent('download', { timeout: 60000 }); await p.getByRole('button', { name: boton }).click(); const wb = XLSX.read(readFileSync((await (await d).path())!)); return Object.values(wb.Sheets).flatMap((h) => (XLSX.utils.sheet_to_json(h, { header: 1 }) as unknown[][])); };
   const enExcel = (filas: unknown[][], n: number) => filas.some((f) => f.some((c) => c === n || c === -n));
@@ -169,10 +170,11 @@ test('F26 Cajero: efectivo oculto en arqueo parcial, Exportar, /caja, Movimiento
   try {
     if (activas) psql(`UPDATE printers SET is_active = false WHERE id::text IN (${activas})`);
     psql(`INSERT INTO print_agents (id, name, api_key, "tenantId") VALUES ('${AG}', 'F26 caja', 'f26-agente-caja', '${TA}'); INSERT INTO printers (id, name, type, agent_id, "tenantId") VALUES ('${PR}', 'F26 Caja', 'receipt', '${AG}', '${TA}')`);
+    dar('sales.today'); // la plantilla actual lo trae; la copia local del rol es anterior
     await esperarCupoGuarda('login cajero'); await loginPanel(caj, creds().cajero);
     await goto(caj, '/sales'); await expect(caj.getByText('Ventas de hoy. Selecciona una venta para reimprimir.')).toBeVisible({ timeout: 70000 });
     for (const t of ['Movimientos de caja', 'Arqueos de Caja']) await expect(caj.getByRole('button', { name: t, exact: true })).toHaveCount(0);
-    await ctx.close(); psql(`UPDATE roles SET permissions = (CASE WHEN jsonb_typeof(permissions::jsonb) = 'array' THEN permissions::jsonb ELSE '[]'::jsonb END) || '["sales.view"]'::jsonb WHERE id = '${rol}'`);
+    await ctx.close(); dar('sales.view');
     ctx = await abrir(); caj = await ctx.newPage(); await esperarCupoGuarda('login cajero 2'); await loginPanel(caj, creds().cajero);
     for (const [p, debe, quien] of [[caj, false, 'Cajero'], [page, true, 'Administrador']] as const) {
       await test.step(quien, async () => {

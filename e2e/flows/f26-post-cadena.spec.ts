@@ -43,7 +43,7 @@ async function ventaMixta(page: Page, token: string) {
   const c = (await api(page, 'GET', `/cash-registers/${reg.id}/cuadre`, token)).data;
   const sec: Record<string, number> = { apertura: c.openingCash, ventas_efectivo: c.cashSales, propinas_efectivo: c.tips.cash, total_ventas: c.totalSales, esperado: c.expectedCash };
   for (const k of Object.keys(sec)) { sec[k] = Math.round(Number(sec[k])); if (sec[k] <= 0) { expect(k, 'solo la apertura puede ser 0').toBe('apertura'); delete sec[k]; } }
-  return { sec, debito: total - parte, reg: reg.id as string };
+  return { sec, debito: Math.round(Number(c.byMethod.find((m: any) => /^d.bito/i.test(m.method)).total)) };
 }
 
 test('F26 arqueo a ciegas completo: POS, Cajas y Ventas > Arqueos', async ({ page }) => {

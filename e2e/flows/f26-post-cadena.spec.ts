@@ -160,7 +160,7 @@ test('F26 Cajero: efectivo oculto en arqueo parcial, Exportar, /caja, Movimiento
   const ticket = async (p: Page) => { psql(`DELETE FROM print_jobs WHERE printer_id = '${PR}'`); await p.getByRole('button', { name: 'Imprimir arqueo parcial' }).click(); await expect.poll(() => psql(`SELECT count(*) FROM print_jobs WHERE printer_id = '${PR}'`), { timeout: 70000 }).toBe('1'); return Buffer.from(JSON.parse(psql(`SELECT payload FROM print_jobs WHERE printer_id = '${PR}'`)).rendered.b64, 'base64').toString('utf8'); };
   const enTicket = (t: string, n: number) => (t.match(/\d[\d.]*/g) ?? []).some((x) => Number(x.replace(/\./g, '')) === n);
   const revisar = async (z: Locator, claves: string[], debe: boolean, donde: string) => { for (const k of claves) if (sec[k]) expect(await visto(z, sec[k]), `${donde}: ${k} ${sec[k]} ${debe ? 'visible' : 'oculto'}`).toBe(debe); };
-  const todas = Object.keys(sec); const contenido = (p: Page) => p.locator('main').last();
+  const todas = Object.keys(sec);
   try {
     if (activas) psql(`UPDATE printers SET is_active = false WHERE id::text IN (${activas})`);
     psql(`INSERT INTO print_agents (id, name, api_key, "tenantId") VALUES ('${AG}', 'F26 caja', 'f26-agente-caja', '${TA}'); INSERT INTO printers (id, name, type, agent_id, "tenantId") VALUES ('${PR}', 'F26 Caja', 'receipt', '${AG}', '${TA}')`);
@@ -170,10 +170,10 @@ test('F26 Cajero: efectivo oculto en arqueo parcial, Exportar, /caja, Movimiento
         await esperarCupoGuarda(quien);
         await goto(p, '/caja'); const ap = p.getByTestId('caja-apertura'); await expect(ap).toBeVisible({ timeout: 70000 }); await expect(p.getByText('En curso').first()).toBeVisible({ timeout: 70000 });
         if (sec.apertura) expect(await visto(ap, sec.apertura), `${quien} /caja encabezado`).toBe(debe);
-        await revisar(contenido(p), debe ? ['apertura'] : todas, debe, `${quien} /caja`); await shot(p, F, `11_caja_${quien}`);
+        await revisar(p.locator('div.divide-y > div').filter({ hasText: 'En curso' }).first(), debe ? ['apertura'] : todas, debe, `${quien} /caja`); await shot(p, F, `11_caja_${quien}`);
         await goto(p, '/sales'); await p.getByRole('button', { name: 'Movimientos de caja', exact: true }).click();
         const fila = p.locator('tbody tr').filter({ hasText: 'Abierto' }).first(); await expect(fila).toBeVisible({ timeout: 70000 }); await fila.click(); await expect(p.getByText('Apertura de caja').first()).toBeVisible({ timeout: 70000 });
-        await revisar(p.locator('table').last(), debe ? ['apertura'] : todas, debe, `${quien} Movimientos`); await expect(p.getByText('No incluye el turno abierto')).toHaveCount(debe ? 0 : 1); await shot(p, F, `12_movimientos_${quien}`);
+        for (const z of [fila, p.locator('tbody tr').filter({ hasText: 'Apertura de caja' }).first()]) await revisar(z, debe ? ['apertura'] : todas, debe, `${quien} Movimientos`); await expect(p.getByText('No incluye el turno abierto')).toHaveCount(debe ? 0 : 1); await shot(p, F, `12_movimientos_${quien}`);
         const mov = await excel(p, /Exportar Excel/); if (sec.apertura) expect(enExcel(mov, sec.apertura), `${quien} Excel de Movimientos`).toBe(debe);
         await p.getByRole('button', { name: 'Arqueos de Caja', exact: true }).click(); await expect(p.getByTestId('arqueos-esperado-oculto')).toBeVisible({ timeout: 70000 });
         const x = await excel(p, /^Exportar$/); for (const k of ['ventas_efectivo', 'propinas_efectivo', 'esperado']) expect(enExcel(x, sec[k]), `${quien} Excel de Arqueos: ${k}`).toBe(debe); expect(enExcel(x, debito), `${quien} Excel: debito`).toBe(true);

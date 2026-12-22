@@ -56,6 +56,7 @@ async function carta(cli: Page, esc390: string, prod: any, direccion: string, me
     total_a_pagar: pesos(await (await pago.count() ? pago : cli.getByText('Total a pagar').locator('..')).first().innerText()),
     boton: pesos(await cli.getByRole('button', { name: /Confirmar pedido/ }).innerText()),
     cupon_en_carta: cupon ? cuponAplicado : null,
+    mp_texto: (await cli.getByRole('button', { name: /Pagar con Mercado Pago/ }).innerText()).replace(/\s+/g, ' '), // LOTE-POST-CADENA
     desglose: await cli.locator('[data-testid="carta-pago-desglose"]').count() ? (await cli.locator('[data-testid="carta-pago-desglose"]').innerText()).replace(/\s+/g, ' ') : null,
   };
   const resp = cli.waitForResponse((r) => r.url().includes('/api/public/orders') && r.request().method() === 'POST');
@@ -154,10 +155,18 @@ test('F22 total de delivery con envio: carta, pedido, Mercado Pago, panel, recib
       if (ESPERA_FIX) {
         expect(visto.boton, `${e.id}: boton Confirmar con envio`).toBe(esperado);
         expect(visto.total_a_pagar, `${e.id}: Total a pagar con envio`).toBe(esperado);
+        const clp = (n: number) => '\\$' + n.toLocaleString('es-CL').replace(/\./g, '\\.');
+        expect(visto.mp_texto, `${e.id}: texto de Mercado Pago con el envio calculado`).toMatch(new RegExp(`Pagas ${clp(esperado)} \\(incluye envío ${clp(Number(oFee))}\\)$`));
         expect(visto.desglose ?? '', `${e.id}: desglose`).toMatch(/Productos.*Envío.*Total/);
       }
       await cli.close();
       if (codigo) sql(`DELETE FROM coupons WHERE "tenantId"='${SANDBOX_TENANT_ID}' AND code='${codigo}'`);
+    }
+    if (ESPERA_FIX) { // LOTE-POST-CADENA: direccion que no se puede ubicar = envio sin calcular: el texto anterior
+      const cli = await movil.newPage();
+      const { visto } = await carta(cli, 'sin_cotizar', prod, 'Calle T314-X 100', /Transferencia/);
+      expect(visto.mp_texto, 'sin envio calculado').toMatch(/El local confirma el costo de envío y luego pagas$/);
+      await cli.close();
     }
   } finally {
     if (tramos) await api(page, 'PUT', '/delivery-zones', token, { modo_envio: 'FIJO', envio_gratis_desde: null, radio_maximo: null, tramos: [] }).catch(() => null);

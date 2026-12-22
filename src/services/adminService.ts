@@ -2372,7 +2372,7 @@ export interface PrinterStats {
 
 export interface PrintJobHistory {
   id:           string;
-  status:       'pending' | 'sent' | 'printed' | 'failed' | 'cancelled';
+  status:       'pending' | 'sent' | 'printed' | 'failed' | 'cancelled' | 'expired';
   trigger_type: string | null;
   order_number: string | null;
   attempts:     number;
@@ -2408,6 +2408,7 @@ export interface PrintersHealth {
   agents_offline:         number;
   pending_jobs:           number;
   failed_jobs:            number;
+  expired_jobs?:          number; // LOTE-POST-CADENA
   alerts: { level: 'error' | 'warning'; printer: string; message: string }[];
 }
 

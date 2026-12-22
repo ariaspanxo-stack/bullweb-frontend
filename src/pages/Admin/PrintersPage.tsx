@@ -1137,6 +1137,7 @@ function JobHistoryPanel({ printer, onClose }: { printer: PrinterType; onClose: 
   const pendingCount   = jobs.filter(j => j.status === 'pending').length;
   const failedCount    = jobs.filter(j => j.status === 'failed').length;
   const cancelledCount = jobs.filter(j => j.status === 'cancelled').length;
+  const expiredCount   = jobs.filter(j => j.status === 'expired').length; // LOTE-POST-CADENA
 
   return (
     createPortal(<div className="fixed inset-0 bg-black/40 z-[100] flex justify-end text-slate-900" onClick={onClose}>
@@ -1172,10 +1173,11 @@ function JobHistoryPanel({ printer, onClose }: { printer: PrinterType; onClose: 
         </div>
 
         {/* Stats rápidas */}
-        <div className="grid grid-cols-4 divide-x divide-gray-100 border-b border-gray-100 bg-gray-50">
+        <div className="grid grid-cols-5 divide-x divide-gray-100 border-b border-gray-100 bg-gray-50">
           {[
             { label: 'Pendientes', val: pendingCount,   color: 'text-yellow-600' },
             { label: 'Fallidos',   val: failedCount,    color: 'text-red-600' },
+            { label: 'Vencidas',   val: expiredCount,   color: 'text-amber-700' },
             { label: 'Cancelados', val: cancelledCount, color: 'text-gray-500' },
             { label: 'Total',      val: jobs.length,    color: 'text-gray-700' },
           ].map(s => (
@@ -1187,14 +1189,14 @@ function JobHistoryPanel({ printer, onClose }: { printer: PrinterType; onClose: 
         </div>
 
         {/* Acciones masivas */}
-        {(failedCount > 0 || cancelledCount > 0) && (
+        {(failedCount > 0 || cancelledCount > 0 || expiredCount > 0) && (
           <div className="px-4 py-2.5 bg-gray-50 border-b border-gray-100 flex gap-2 flex-wrap">
             <button
               onClick={() => cleanupMut.mutate()}
               disabled={cleanupMut.isPending}
               className="min-h-[44px] flex items-center gap-1.5 text-xs px-3 py-1.5 bg-red-50 text-red-600 rounded-lg hover:bg-red-100 border border-red-100 disabled:opacity-50">
               <Trash2 className="w-3 h-3" />
-              Limpiar fallidos/cancelados (&gt;7d)
+              Limpiar fallidos/vencidas/cancelados (&gt;7d)
             </button>
           </div>
         )}
@@ -1222,6 +1224,7 @@ function JobHistoryPanel({ printer, onClose }: { printer: PrinterType; onClose: 
                     job.status === 'sent'      ? 'bg-slate-100 text-slate-700'   :
                     job.status === 'failed'    ? 'bg-red-100 text-red-700'    :
                     job.status === 'cancelled' ? 'bg-gray-100 text-gray-500'   :
+                    job.status === 'expired'   ? 'bg-amber-100 text-amber-800' :
                     'bg-gray-100 text-gray-600'
                   }`}>
                     {job.status === 'pending'   ? '�?� Pendiente' :
@@ -1229,6 +1232,7 @@ function JobHistoryPanel({ printer, onClose }: { printer: PrinterType; onClose: 
                      job.status === 'sent'      ? '📤 Enviado'   :
                      job.status === 'failed'    ? '�?� Fallido'   :
                      job.status === 'cancelled' ? '⚫ Cancelado' :
+                     job.status === 'expired'   ? 'Vencida' :
                      job.status}
                   </span>
                   {job.order_number && (
@@ -1247,7 +1251,7 @@ function JobHistoryPanel({ printer, onClose }: { printer: PrinterType; onClose: 
                   )}
                 </div>
                 <div className="flex-wrap flex items-center gap-1 shrink-0">
-                  {job.status === 'failed' && (
+                  {(job.status === 'failed' || job.status === 'expired') && (
                     <button
                       onClick={() => retryMut.mutate(job.id)}
                       disabled={retryMut.isPending}
@@ -1691,7 +1695,7 @@ export default function PrintersPage() {
 
       {/* Health Stats rápidas */}
       {health && (
-        <div className="grid grid-cols-4 md:grid-cols-8 gap-2">
+        <div className="grid grid-cols-3 md:grid-cols-9 gap-2">
           {[
             { label: 'Impresoras',     val: health.total_printers,         color: 'text-gray-900' },
             { label: 'Activas',        val: health.active_printers,        color: 'text-slate-700' },
@@ -1701,6 +1705,7 @@ export default function PrintersPage() {
             { label: 'Offline',        val: health.agents_offline,         color: health.agents_offline > 0 ? 'text-amber-600' : 'text-gray-400' },
             { label: 'Jobs pendientes',val: health.pending_jobs,           color: health.pending_jobs > 0 ? 'text-yellow-600' : 'text-gray-400' },
             { label: 'Jobs fallidos',  val: health.failed_jobs,            color: health.failed_jobs > 0 ? 'text-red-600' : 'text-gray-400' },
+            { label: 'Vencidas',       val: health.expired_jobs ?? 0,      color: (health.expired_jobs ?? 0) > 0 ? 'text-amber-700' : 'text-gray-400' },
           ].map(s => (
             <div key={s.label} className="bg-white rounded-xl border border-gray-200 p-3 text-center">
               <p className={`text-xl font-bold ${s.color}`}>{s.val}</p>

@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw, Loader2, FileDown, ChevronRight, Check, PlusCircle, Trash2, TrendingUp, TrendingDown, AlertTriangle, Clock, User, Info, Printer } from 'lucide-react';
 import { exportSheet } from '@/utils/exportExcel';
 import { cashRegistersService } from '@/services/cashRegistersService';
+import { isCash, OCULTO, OCULTO_HASTA_CONTAR, useEsCajero } from '../../../components/cash/arqueoCiego'; // LOTE-POST-CADENA
 import toast from 'react-hot-toast';
 import { usePermission } from '@/hooks/usePermission';
 import { createPortal } from 'react-dom'; // HOTFIX 299
@@ -60,6 +61,7 @@ function LiveDuration({ openedAt }: { openedAt: string }) {
 export const TabArqueos = () => {
   const qc = useQueryClient();
 
+  const esCajero = useEsCajero();
   const canIncome  = usePermission('cash_movements.income');
   const canExpense = usePermission('cash_movements.expense');
 
@@ -178,6 +180,9 @@ export const TabArqueos = () => {
   // Sesion cerrada: se lee session.difference (no se recalcula). Sesion abierta: vista previa con la
   // misma formula del backend, sobre lo declarado en Efectivo.
   const efectivoDeclarado: number = parseFloat(userAmounts['Efectivo'] ?? '') || 0;
+  // LOTE-POST-CADENA: turno abierto sin conteo de efectivo escrito = arqueo a ciegas
+  const ciego: boolean = isActiveSelected && (userAmounts['Efectivo'] ?? '').trim() === '';
+  const oculto = <span className="text-xs font-normal text-slate-500 text-right">{OCULTO_HASTA_CONTAR}</span>;
   const closedDifference: number | null =
     selectedSession?.difference != null && !isNaN(Number(selectedSession.difference))
       ? Number(selectedSession.difference)
@@ -185,7 +190,7 @@ export const TabArqueos = () => {
   const diferencia: number = isActiveSelected
     ? Math.round(efectivoDeclarado - expectedCash)
     : (closedDifference ?? 0);
-  const diffAbsLarge = Math.abs(diferencia) > DIFF_THRESHOLD && !isNaN(diferencia);
+  const diffAbsLarge = !ciego && Math.abs(diferencia) > DIFF_THRESHOLD && !isNaN(diferencia);
   const fmtDiff = (d: number) => (d === 0 ? 'Cuadre' : `${d > 0 ? '+' : '-'}${fmt(Math.abs(d))}`);
   const needsJustification = diffAbsLarge && justification.trim().length < 5;
 
@@ -269,7 +274,8 @@ export const TabArqueos = () => {
 
   // HOTFIX 271 — imprimir arqueo en la impresora de caja (la de pre-cuenta); sin impresora el backend avisa
   const printArqueoMutation = useMutation({
-    mutationFn: (sessionId: string) => cashRegistersService.printArqueo(sessionId),
+    mutationFn: (sessionId: string) => cashRegistersService.printArqueo(
+      sessionId, isActiveSelected && sessionId === selectedSession?.id && !ciego ? efectivoDeclarado : null),
     onSuccess: (r: any) => toast.success(`${r?.partial ? 'Arqueo parcial' : 'Arqueo'} enviado a ${r?.printer ?? 'la impresora'}.`),
     onError: (e: any) => toast.error(e?.data?.error ?? e?.response?.data?.error ?? e?.message ?? 'No se pudo imprimir el arqueo'),
   });
@@ -290,7 +296,10 @@ export const TabArqueos = () => {
     // BUG-2: closingByMethod persistido en la sesión tiene prioridad
     const closingByMethod = (selectedSession as any)?.closingByMethod as Record<string, number> | null | undefined
       ?? cuadre?.closingByMethod as Record<string, number> | null | undefined;
-    const rows: any[] = byMethod.map((m: any) => ({
+    const tapar = esCajero && ciego; // LOTE-POST-CADENA: Cajero sin conteo
+    const rows: any[] = byMethod.map((m: any) => tapar && isCash(m.method) ? {
+      Metodo: METHOD_LABELS[m.method] ?? m.method, Transacciones: OCULTO, 'Sistema (CLP)': OCULTO, 'Usuario (CLP)': '', 'Diferencia (CLP)': OCULTO,
+    } : ({
       Metodo: METHOD_LABELS[m.method] ?? m.method,
       Transacciones: m.count,
       'Sistema (CLP)': m.total,
@@ -302,18 +311,18 @@ export const TabArqueos = () => {
     for (const t of tipsByMethod) {
       rows.push({
         Metodo: `Propinas - ${METHOD_LABELS[t.method] ?? t.method}`,
-        Transacciones: t.count,
-        'Sistema (CLP)': t.total,
+        Transacciones: tapar && isCash(t.method) ? OCULTO : t.count,
+        'Sistema (CLP)': tapar && isCash(t.method) ? OCULTO : t.total,
         'Usuario (CLP)': 0,
-        'Diferencia (CLP)': -t.total,
+        'Diferencia (CLP)': tapar && isCash(t.method) ? OCULTO : -t.total,
       });
     }
     // HOTFIX 299 (B2-03): el total de todos los medios es informativo; la diferencia del arqueo
     // es solo la de efectivo (session.difference = contado - esperado)
     rows.push({
       Metodo: 'TOTAL (todos los medios)',
-      Transacciones: byMethod.reduce((s: number, m: any) => s + m.count, 0),
-      'Sistema (CLP)': sistemaTotal,
+      Transacciones: tapar ? OCULTO : byMethod.reduce((s: number, m: any) => s + m.count, 0),
+      'Sistema (CLP)': tapar ? OCULTO : sistemaTotal,
       'Usuario (CLP)': isActiveSelected
         ? totalUsuario
         : Object.values(((selectedSession as any)?.closingByMethod ?? {}) as Record<string, number>).reduce((s, v) => s + (Number(v) || 0), 0),
@@ -322,9 +331,9 @@ export const TabArqueos = () => {
     rows.push({
       Metodo: 'EFECTIVO esperado vs contado',
       Transacciones: '',
-      'Sistema (CLP)': isActiveSelected ? expectedCash : ((selectedSession as any)?.snapshotExpectedCash ?? ''),
-      'Usuario (CLP)': isActiveSelected ? efectivoDeclarado : (selectedSession?.closingCash ?? ''),
-      'Diferencia (CLP)': isActiveSelected ? diferencia : (closedDifference ?? ''),
+      'Sistema (CLP)': tapar ? OCULTO : isActiveSelected ? expectedCash : ((selectedSession as any)?.snapshotExpectedCash ?? ''),
+      'Usuario (CLP)': tapar ? '' : isActiveSelected ? efectivoDeclarado : (selectedSession?.closingCash ?? ''),
+      'Diferencia (CLP)': tapar ? OCULTO : isActiveSelected ? diferencia : (closedDifference ?? ''),
     });
     const label = selectedSession ? `Arqueo_${selectedSession.openedAt?.slice(0, 10) ?? 'Caja'}` : 'Arqueo_Caja';
     exportSheet(rows, label);
@@ -369,8 +378,8 @@ export const TabArqueos = () => {
         <div className="grid grid-cols-5 border-b border-gray-200 bg-white">
           {[
             { label: 'Arqueos de Caja',       value: allSessions.filter((s: any) => !s.deletedAt).length + ' Cajas' },
-            { label: 'Efectivo esperado',      value: liveExpectedCash > 0 ? fmt(liveExpectedCash) : '-' },
-            { label: 'Ventas sesión',          value: liveVentas > 0 ? fmt(liveVentas) : '-' },
+            { label: 'Efectivo esperado',      value: ciego ? 'Oculto' : liveExpectedCash > 0 ? fmt(liveExpectedCash) : '-' },
+            { label: 'Ventas sesión',          value: ciego ? 'Oculto' : liveVentas > 0 ? fmt(liveVentas) : '-' },
             { label: 'Ingresos/Egresos',       value: (totalCashIn > 0 || totalCashOut > 0) ? `+${fmt(totalCashIn)} / -${fmt(totalCashOut)}` : '-' },
             { label: 'Cancelaciones',          value: statsCancellations?.count > 0 ? `${statsCancellations.count} pedidos` : '-' },
           ].map((s, i) => (
@@ -430,7 +439,7 @@ export const TabArqueos = () => {
                   const userAmt: number | null = s.status === 'CLOSED' && s.closingCash != null ? Number(s.closingCash) : null;
                   const rowEsperado: number | null = s.status === 'CLOSED'
                     ? (s.snapshotExpectedCash != null ? Number(s.snapshotExpectedCash) : null)
-                    : (isSelected && cuadre ? expectedCash : null);
+                    : (isSelected && cuadre && !ciego ? expectedCash : null);
                   const diff: number | null = s.status === 'CLOSED' && s.difference != null && !isNaN(Number(s.difference))
                     ? Number(s.difference)
                     : null;
@@ -642,7 +651,7 @@ export const TabArqueos = () => {
             <div className="px-5 py-3 text-sm flex-shrink-0">
               <div className="flex justify-between py-2 border-b border-gray-100">
                 <span className="text-gray-600 font-semibold uppercase text-xs tracking-wide">Monto Inicial</span>
-                <span className="font-bold text-gray-800">{fmt(sistemaInicial)}</span>
+                {ciego ? oculto : <span data-testid="arqueos-inicial" className="font-bold text-gray-800">{fmt(sistemaInicial)}</span>}
               </div>
               <div className="py-2">
                 <div className="flex justify-between">
@@ -655,7 +664,7 @@ export const TabArqueos = () => {
                       <Info size={11} />
                     </span>
                   </span>
-                  <span className="font-bold text-gray-800">{fmt(sistemaIngreso)}</span>
+                  {ciego ? oculto : <span className="font-bold text-gray-800">{fmt(sistemaIngreso)}</span>}
                 </div>
                 {byMethod.length > 0 && (
                   <div className="ml-1 mt-2 space-y-1.5">
@@ -664,9 +673,9 @@ export const TabArqueos = () => {
                         <span className="flex items-center gap-1">
                           <ChevronRight size={11} className="text-gray-400" />
                           {METHOD_LABELS[m.method] ?? m.method}
-                          <span className="text-xs text-gray-400 ml-1">({m.count})</span>
+                          {!(ciego && isCash(m.method)) && <span className="text-xs text-gray-400 ml-1">({m.count})</span>}
                         </span>
-                        <span className="font-medium text-gray-700">{fmt(m.total)}</span>
+                        {ciego && isCash(m.method) ? oculto : <span className="font-bold text-gray-700">{fmt(m.total)}</span>}
                       </div>
                     ))}
                   </div>
@@ -676,7 +685,7 @@ export const TabArqueos = () => {
                 <div className="py-2 border-t border-gray-100">
                   <div className="flex justify-between">
                     <span className="text-gray-600 font-semibold uppercase text-xs tracking-wide">Propinas</span>
-                    <span className="font-bold text-gray-800">{fmt(tipsTotal)}</span>
+                    {ciego ? oculto : <span className="font-bold text-gray-800">{fmt(tipsTotal)}</span>}
                   </div>
                   <div className="ml-1 mt-2 space-y-1.5">
                     {tipsByMethod.map((m: any) => (
@@ -684,9 +693,9 @@ export const TabArqueos = () => {
                         <span className="flex items-center gap-1">
                           <ChevronRight size={11} className="text-gray-400" />
                           {METHOD_LABELS[m.method] ?? m.method}
-                          <span className="text-xs text-gray-400 ml-1">({m.count})</span>
+                          {!(ciego && isCash(m.method)) && <span className="text-xs text-gray-400 ml-1">({m.count})</span>}
                         </span>
-                        <span className="font-medium text-gray-700">{fmt(m.total)}</span>
+                        {ciego && isCash(m.method) ? oculto : <span className="font-bold text-gray-700">{fmt(m.total)}</span>}
                       </div>
                     ))}
                   </div>
@@ -724,15 +733,21 @@ export const TabArqueos = () => {
               )}
               <div className="flex justify-between py-2 border-t-2 border-gray-300 mt-1">
                 <span className="text-gray-700 font-bold text-sm">Total todos los medios</span>
-                <span className="font-black text-gray-900 text-base">{fmt(sistemaTotal)}</span>
+                {ciego ? oculto : <span className="font-black text-gray-900 text-base">{fmt(sistemaTotal)}</span>}
               </div>
-              {tipsTotal > 0 && (
+              {tipsTotal > 0 && !ciego && (
                 <p className="text-xs text-gray-400 text-right -mt-1">
                   incluye {fmt(tipsTotal)} de propinas{tipsCash > 0 ? ` (${fmt(tipsCash)} en efectivo)` : ''}
                 </p>
               )}
               {/* HOTFIX 299 (B2-03/B2-07): base de la diferencia = efectivo esperado */}
-              <div className="flex justify-between py-2 border-t border-gray-200 mt-1">
+              {ciego ? (
+                <p data-testid="arqueos-esperado-oculto" className="py-2 border-t border-gray-200 mt-1 text-sm text-slate-600">
+                  Cuenta el efectivo y escríbelo abajo: el monto inicial, las ventas y el esperado se muestran después.
+                </p>
+              ) : (
+              <>
+              <div data-testid="arqueos-esperado" className="flex justify-between py-2 border-t border-gray-200 mt-1">
                 <span className="text-gray-700 font-bold text-sm">Efectivo esperado</span>
                 <span className="font-black text-gray-900 text-base">
                   {fmt(isActiveSelected || (selectedSession as any)?.snapshotExpectedCash == null
@@ -744,6 +759,8 @@ export const TabArqueos = () => {
                 Apertura {fmt(sistemaInicial)} + ventas en efectivo {fmt(Number((cuadre as any)?.cashSales ?? 0))}
                 {' '}+ propinas en efectivo {fmt(tipsCash)} + ingresos {fmt(totalCashIn)} - retiros {fmt(totalCashOut)}
               </p>
+              </>
+              )}
               {movements.length > 0 && (
                 <div className="mt-2 border-t border-gray-100 pt-2">
                   <p className="text-xs text-gray-400 font-semibold uppercase tracking-wide mb-1.5">Movimientos manuales</p>
@@ -843,6 +860,7 @@ export const TabArqueos = () => {
               </div>
 
               {/* HOTFIX 299: diferencia = efectivo contado - efectivo esperado (vista previa) */}
+              {!ciego && (
               <div className={`px-5 py-4 flex items-center justify-between flex-shrink-0 ${
                 diferencia === 0 ? 'bg-gray-700' : diffAbsLarge ? 'bg-red-600' : 'bg-amber-600'
               }`}>
@@ -854,6 +872,7 @@ export const TabArqueos = () => {
                   {fmtDiff(diferencia)}
                 </span>
               </div>
+              )}
 
               {diffAbsLarge && (
                 <div className="px-5 py-2 bg-red-50 border-b border-red-100 flex-shrink-0">
@@ -865,7 +884,7 @@ export const TabArqueos = () => {
 
               <div className="px-5 py-4 flex-shrink-0">
                 <button
-                  disabled={closeMutation.isPending || needsJustification}
+                  disabled={closeMutation.isPending || needsJustification || ciego}
                   onClick={handleConfirmClose}
                   className="w-full min-h-[44px] py-3 disabled:opacity-50 text-white font-bold rounded-lg transition-colors flex items-center justify-center gap-2 bg-orange-500 hover:bg-orange-600"
                 >

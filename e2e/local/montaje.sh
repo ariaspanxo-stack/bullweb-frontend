@@ -93,6 +93,12 @@ if [ "$MODE" = "up" ]; then
   fi
   # LOTE UX2-COBRO: solo si la rama trae el cobro idempotente (columna aditiva payments."idempotencyKey")
   if grep -q idempotencyKey src/modules/pos/pos.validation.ts; then q -f "$D/_ux2c_migracion.sql" > /dev/null; echo "rc_migracion_ux2c=$?"; fi
+  # LOTE-POST-CADENA: solo si la rama trae el vencimiento de impresion (dos columnas aditivas). Los pendientes viejos de la copia vencen al
+  # arrancar el backend: se guardan aqui y down los devuelve tal cual.
+  if [ -f src/modules/print/print-expiry.ts ]; then
+    q -c "DROP TABLE IF EXISTS _bkpost_print_jobs; CREATE TABLE _bkpost_print_jobs AS SELECT id, status, error_msg, sent_at, updated_at FROM print_jobs WHERE status = 'pending'"
+    q -f "$D/_post_migracion.sql" > /dev/null; echo "rc_migracion_post=$?"
+  fi
   : > "$LOG"
   # El backend lo arranca run.mjs: lanzado desde este bash moria sin traza a mitad de la corrida.
   exit 0
@@ -103,6 +109,10 @@ if [ "$MODE" = "down" ]; then
   echo "listeners_$PBE=$(listeners $PBE | wc -l) listeners_$PPV=$(listeners $PPV | wc -l)"
   for PT in $PBE $PPV $PG_ $PM_ $PMP; do for L in $(listeners $PT); do echo "AVISO puerto $PT sigue con PID $L, no anotado por esta ventana: no se toca"; done; done
   if [ -f "$RUN/.e2e_horas" ]; then H=$(cat "$RUN/.e2e_horas"); if [ "$H" = "NULL" ]; then q -c "UPDATE tenants SET \"cartaBusinessHours\" = NULL WHERE id = '6c9d34d2-29d0-4094-93a8-9abd1f5c9568'"; else q -c "UPDATE tenants SET \"cartaBusinessHours\" = '$H'::jsonb WHERE id = '6c9d34d2-29d0-4094-93a8-9abd1f5c9568'"; fi; rm -f "$RUN/.e2e_horas"; echo "horas devueltas"; fi
+  if [ "$(q -c "SELECT count(*) FROM information_schema.tables WHERE table_name = '_bkpost_print_jobs'")" != "0" ]; then # LOTE-POST-CADENA
+    q -c "BEGIN; SET LOCAL session_replication_role = replica; UPDATE print_jobs j SET status = b.status, error_msg = b.error_msg, sent_at = b.sent_at, updated_at = b.updated_at FROM _bkpost_print_jobs b WHERE b.id = j.id AND j.status = 'expired'; COMMIT; DROP TABLE _bkpost_print_jobs"
+    q -f "$D/_post_rollback.sql" > /dev/null; echo "rc_rollback_post=$?"
+  fi
   if [ "$(q -c "SELECT count(*) FROM information_schema.columns WHERE table_name = 'payments' AND column_name = 'idempotencyKey'")" != "0" ]; then q -f "$D/_ux2c_rollback.sql" > /dev/null; echo "rc_rollback_ux2c=$?"; fi # LOTE UX2-COBRO
   if [ "$(q -c "SELECT count(*) FROM information_schema.tables WHERE table_name = 'image_library'")" != "0" ]; then q -f "$D/_338_rollback.sql" > /dev/null; echo "rc_rollback_338=$?"; fi # LOTE 338
   if [ "$(q -c "SELECT count(*) FROM information_schema.columns WHERE table_name = 'tenants' AND column_name = 'online_payments_enabled'")" != "0" ]; then q -f "$D/_324_rollback.sql" > /dev/null; echo "rc_rollback_324=$?"; fi # LOTE 324

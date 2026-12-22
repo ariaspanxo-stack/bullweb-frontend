@@ -127,7 +127,9 @@ test('F26 impresion vencida: aviso en el POS, Vencida en Impresoras, Reintentar 
     expect(g.status(), 'PATCH ajustes').toBe(200); expect((await g.json()).data.kdExpireMinutes, 'devuelto').toBe(60);
     expect(psql(`SELECT "kdExpireMinutes" FROM print_settings WHERE "tenantId" = '${TA}'`), 'en la BD').toBe('60');
     await page.waitForTimeout(1500); expect(await leido(() => page.reload()), 'servidor tras recargar').toBe(60); await expect(plazo).toHaveValue('60'); await plazo.scrollIntoViewIfNeeded(); await shot(page, F, '09_ajuste_plazo');
-    await page.setViewportSize({ width: 390, height: 844 }); await plazo.scrollIntoViewIfNeeded(); await shot(page, F, '10_ajuste_plazo_390');
+    await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(600); // al achicar la ventana el menu lateral queda abierto encima
+    if (await page.locator('div.fixed.inset-0').first().isVisible().catch(() => false)) { await page.mouse.click(360, 500); await page.waitForTimeout(600); }
+    await plazo.scrollIntoViewIfNeeded(); await shot(page, F, '10_ajuste_plazo_390');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'sin desborde a 390').toBe(true);
   } finally {
     limpiar();

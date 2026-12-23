@@ -116,6 +116,7 @@ test('F5 carta QR a 360 px, modificador, tracking con progreso, aceptar desde PO
       // Tercera aceptacion directa por API: tampoco crea otro pedido.
       const tercera = await api(page, 'POST', `/qr-orders/${orderId}/accept`, token, { estimatedMinutes: 15 });
       const pedidos = await api(page, 'GET', `/pos/orders?limit=200`, token);
+      expect(pedidos.status, 'listado de pedidos').toBe(200); // un 429 propio no se confunde con un pedido perdido
       const lista = (Array.isArray(pedidos.data) ? pedidos.data : pedidos.data?.orders ?? pedidos.data?.data ?? []).filter((o: any) => String(o.customerName).toLowerCase() === cliente.toLowerCase());
       expect(lista.length, 'pedidos con el nombre del cliente').toBe(1);
       test.info().annotations.push({ type: 'observacion', description: `doble aceptacion: respuestas ${respuestas.join('/')}, tercera por API ${tercera.status}, pedidos=${lista.length}` });

@@ -1,6 +1,6 @@
 // E2E-1: test base. Bloquea lo que salga de la lista blanca, reporta violaciones y saca capturas JPG de 200 KB o menos.
 import { test as base, expect, type Page, type BrowserContext } from '@playwright/test';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { FRONTEND_DIR, assertUrl, assertToken, baseURL, creds, currentEnv, hostAllowed, type Creds } from './guard';
 
@@ -12,7 +12,10 @@ export const EVID_DIR = resolve(FRONTEND_DIR, '..', '_auditoria', 'evidencia', '
 // para no medir un 429 propio y para no dejar sin servicio a quien trabaje desde la misma IP.
 const TOPE_MIN = 100;
 const SUAVE_DESDE = 40;
-const stamps: number[] = [];
+// LOTE-CAJERO-PERM: Playwright abre un proceso nuevo por repeticion o tras una falla; el conteo del ultimo minuto pasa por archivo para que no parta en cero (429 propio).
+const CUPO_ARCHIVO = join(FRONTEND_DIR, 'e2e', '.run', 'cupo_api.json');
+const leerCupo = (): number[] => { try { const x = JSON.parse(readFileSync(CUPO_ARCHIVO, 'utf8')); return Array.isArray(x) ? x.filter((t) => typeof t === 'number' && t <= Date.now()) : []; } catch { return []; } };
+const stamps: number[] = leerCupo();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const purgar = () => { const t = Date.now(); while (stamps.length && t - stamps[0] > 61_000) stamps.shift(); };
 export async function pausaApi() {
@@ -22,6 +25,7 @@ export async function pausaApi() {
     await sleep(61_000 - (Date.now() - stamps[0]) + 50);
   }
   stamps.push(Date.now());
+  try { mkdirSync(join(FRONTEND_DIR, 'e2e', '.run'), { recursive: true }); writeFileSync(CUPO_ARCHIVO, JSON.stringify(stamps)); } catch { /* sin archivo: solo cuenta este proceso */ }
   if (stamps.length > SUAVE_DESDE) await sleep(500);
 }
 

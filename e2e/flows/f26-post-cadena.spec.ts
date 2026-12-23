@@ -190,7 +190,8 @@ test('F26 Cajero: efectivo oculto en arqueo parcial, Exportar, /caja, Movimiento
         const x = await excel(p, /^Exportar$/); for (const k of ['ventas_efectivo', 'propinas_efectivo', 'esperado']) expect(enExcel(x, sec[k]), `${quien} Excel de Arqueos: ${k}`).toBe(debe); expect(enExcel(x, debito), `${quien} Excel: debito`).toBe(true);
         const t = await ticket(p); for (const k of todas) expect(enTicket(t, sec[k]), `${quien} ticket: ${k}`).toBe(debe); expect(enTicket(t, debito), `${quien} ticket: debito`).toBe(true); expect(/Oculto/.test(t)).toBe(!debe);
         if (!debe) { // con el conteo escrito el Cajero ve lo mismo que el Administrador
-          await p.locator('div.border-l').filter({ hasText: 'Segun Sistema' }).last().locator('input[type=number]').first().fill('12345'); await expect(p.getByTestId('arqueos-esperado')).toBeVisible();
+          await p.locator('div.border-l').filter({ hasText: 'Segun Sistema' }).last().locator('input[type=number]').first().fill('12345'); await expect(p.getByTestId('arqueos-esperado')).toBeVisible({ timeout: 70000 }); // LOTE-CAJERO-PERM: el efectivo se pide al servidor con el conteo
+          await revisar(p.locator('div.border-l').filter({ hasText: 'Segun Sistema' }).last(), todas, true, 'Cajero con conteo, Arqueos');
           const x2 = await excel(p, /^Exportar$/); expect(enExcel(x2, sec.esperado), 'Cajero con conteo: Excel').toBe(true);
           const t2 = await ticket(p); for (const k of todas) expect(enTicket(t2, sec[k]), `Cajero con conteo, ticket: ${k}`).toBe(true);
         }
@@ -200,4 +201,68 @@ test('F26 Cajero: efectivo oculto en arqueo parcial, Exportar, /caja, Movimiento
       });
     }
   } finally { limpiar(); psql(`UPDATE roles r SET permissions = b.permissions FROM _bkf26_rol b WHERE b.id = r.id; DROP TABLE _bkf26_rol`); await ctx.close(); }
+});
+
+// LOTE-CAJERO-PERM: la regla es el permiso cash.view_expected, no el nombre del rol, y el servidor no envia los campos.
+test('F26 permiso cash.view_expected: un rol sin el permiso no recibe el efectivo; con conteo o con permiso, si', async ({ page, browser, violations }) => {
+  test.setTimeout(400_000);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const token = await loginPanel(page, creds().admin);
+  await turnoAbierto(page);
+  const { sec } = await ventaMixta(page, token);
+  const rol = psql(`SELECT "roleId" FROM users WHERE "tenantId"::text = '${TA}' AND lower(email) = lower('${creds().cajero.email}') LIMIT 1`);
+  psql(`DROP TABLE IF EXISTS _bkf26_perm; CREATE TABLE _bkf26_perm AS SELECT id, name, permissions FROM roles WHERE id = '${rol}'`);
+  const CAMPOS = ['openingCash', 'cashSales', 'expectedCash', 'totalSales', 'sistemaTotal', 'snapshotExpectedCash', 'snapshotCashSales', 'snapshotTotalSales'];
+  const abiertos = (d: any): any[] => (Array.isArray(d) ? d.flatMap(abiertos) : d && typeof d === 'object' ? [...(d.status === 'OPEN' || d.sessionStatus === 'OPEN' || d.cashHidden ? [d] : []), ...Object.values(d).flatMap(abiertos)] : []);
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } }); await guardContext(ctx, violations); const p = await ctx.newPage();
+  const recibidos: { url: string; d: any }[] = [];
+  p.on('response', async (r) => { if (/\/api\/cash-registers/.test(r.url()) && r.request().method() === 'GET' && r.ok()) { const j = await r.json().catch(() => null); if (j) recibidos.push({ url: r.url(), d: j.data ?? j }); } });
+  const modal = () => p.locator('div.fixed').filter({ hasText: 'Cierre de turno' }).last();
+  const revisar = async (z: Locator, debe: boolean, donde: string) => { for (const [k, n] of Object.entries(sec)) expect(await visto(z, n), `${donde}: ${k} ${n} ${debe ? 'visible' : 'oculto'}`).toBe(debe); };
+  try {
+    psql(`UPDATE roles SET name = 'Caja 1', permissions = '["pos.access","pos.mesas","pos.mostrador","pos.create_order","pos.cobrar","tables.view","menu.view","cash.view","cash.open","cash.close","sales.view","sales.today"]' WHERE id = '${rol}'`);
+    psql(`DELETE FROM admin_permissions WHERE "roleId" = '${rol}' AND module = 'cash' AND action = 'view_expected'`);
+    await esperarCupoGuarda('login Caja 1'); await loginPanel(p, creds().cajero);
+    await test.step('Caja 1 sin permiso: POS a ciegas, y el cierre pide el efectivo recien con el conteo', async () => {
+      await goto(p, '/restaurant'); await p.getByRole('button', { name: 'Mostrador' }).click({ timeout: 70000 }); await p.getByRole('button', { name: 'Cerrar turno' }).first().click({ timeout: 70000 });
+      await expect(p.getByTestId('arqueo-esperado-oculto')).toBeVisible({ timeout: 70000 }); await revisar(modal(), false, 'Caja 1 POS'); await shot(p, F, '14_caja1_a_ciegas');
+      for (const x of recibidos) for (const a of abiertos(x.d)) for (const k of CAMPOS) expect(k in a, `${x.url} no trae ${k}`).toBe(false);
+      expect(recibidos.some((x) => x.d?.cashHidden === true), 'el cuadre llego marcado').toBe(true);
+      const boton = p.locator('button[form="close-shift-form"]'); await expect(boton).toBeDisabled();
+      const conConteo = p.waitForResponse((r) => /\/cuadre\?countedCash=/.test(r.url()), { timeout: 70000 });
+      await p.getByPlaceholder('0', { exact: true }).last().fill(String(sec.esperado)); expect((await conConteo).status()).toBe(200);
+      await expect(p.getByTestId('arqueo-esperado')).toBeVisible({ timeout: 15000 }); await revisar(modal(), true, 'Caja 1 POS con conteo'); await expect(modal().getByText('Cuadre', { exact: true })).toBeVisible(); await expect(boton).toBeEnabled(); await shot(p, F, '15_caja1_con_conteo');
+      await p.getByPlaceholder('0', { exact: true }).last().fill(''); await expect(p.getByTestId('arqueo-esperado-oculto')).toBeVisible(); await revisar(modal(), false, 'Caja 1 POS conteo borrado');
+      await modal().getByRole('button', { name: 'Cancelar' }).click();
+    });
+    await test.step('Caja 1 sin permiso: Cajas pide el efectivo con el conteo', async () => {
+      await esperarCupoGuarda('cajas'); await goto(p, '/cash-registers'); await p.getByTitle('Cerrar sesión').first().click({ timeout: 70000 }); await expect(p.getByTestId('cajas-arqueo-oculto')).toBeVisible({ timeout: 70000 });
+      const m = p.locator('div.fixed').filter({ hasText: 'Cuadre de caja' }).last(); await revisar(m, false, 'Caja 1 Cajas'); await expect(m.getByRole('button', { name: 'Cerrar sesión' })).toBeDisabled();
+      await m.locator('input[type=number]').fill(String(sec.esperado)); await expect(p.getByTestId('cajas-arqueo-esperado')).toBeVisible({ timeout: 70000 }); expect(await visto(m, sec.esperado), 'esperado visible').toBe(true); await expect(m.getByRole('button', { name: 'Cerrar sesión' })).toBeEnabled(); await m.getByRole('button', { name: 'Cancelar' }).click();
+    });
+    await test.step('mismo rol con el permiso: recibe el efectivo', async () => {
+      psql(`UPDATE roles SET name = 'Cajero', permissions = permissions || '["cash.view_expected"]' WHERE id = '${rol}'`); await esperarCupoGuarda('con permiso');
+      await goto(p, '/caja'); const ap = p.getByTestId('caja-apertura'); await expect(ap).toBeVisible({ timeout: 70000 }); await expect(ap).not.toHaveText(/oculta/); if (sec.apertura) expect(await visto(ap, sec.apertura)).toBe(true); await shot(p, F, '16_con_permiso');
+    });
+  } finally { psql(`UPDATE roles r SET name = b.name, permissions = b.permissions FROM _bkf26_perm b WHERE b.id = r.id; DROP TABLE _bkf26_perm`); await ctx.close(); }
+});
+
+test('F26 Ver doc: el justificativo abre su documento con la sesion, sin 401', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const token = await loginPanel(page, creds().admin);
+  const J = '9057ca26-0000-4000-8000-0000000000d1';
+  const emp = psql(`SELECT id FROM users WHERE "tenantId" = '${TA}' AND "deletedAt" IS NULL ORDER BY id LIMIT 1`);
+  const borrar = () => psql(`DELETE FROM attendance_justificativos WHERE id = '${J}'`);
+  try {
+    borrar(); psql(`INSERT INTO attendance_justificativos (id, "employeeId", fecha, tipo, estado, "tenantId") VALUES ('${J}', '${emp}', current_date, 'medico', 'pendiente', '${TA}')`);
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    const sube = await page.request.post(`/api/attendance/justificativo/${J}/documento`, { headers: { Authorization: `Bearer ${token}` }, multipart: { documento: { name: 'certificado.png', mimeType: 'image/png', buffer: png } } }); expect(sube.status(), 'subida').toBeLessThan(300);
+    await goto(page, '/employees'); await page.getByRole('button', { name: /Justificativos/ }).first().click({ timeout: 70000 });
+    const ver = page.getByRole('button', { name: 'Ver doc' }).first(); await expect(ver).toBeVisible({ timeout: 70000 }); expect((await ver.boundingBox())!.height, 'alto minimo 44').toBeGreaterThanOrEqual(44); await shot(page, F, '17_justificativos');
+    const resp = page.waitForResponse((r) => r.url().includes('/attendance/uploads/justificativos/'), { timeout: 70000 }); const nueva = page.waitForEvent('popup', { timeout: 70000 });
+    await ver.click(); expect((await resp).status(), 'documento con sesion').toBe(200); const doc = await nueva; await expect.poll(() => doc.url(), { timeout: 15000 }).toMatch(/^blob:/); await doc.close();
+    const archivo = psql(`SELECT documento_url FROM attendance_justificativos WHERE id = '${J}'`).split('/').pop();
+    expect((await page.request.get(`/api/attendance/uploads/justificativos/${archivo}`)).status(), 'sin sesion').toBe(401);
+  } finally { borrar(); }
 });

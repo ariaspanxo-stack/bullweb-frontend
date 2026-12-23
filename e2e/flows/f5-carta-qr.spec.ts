@@ -96,13 +96,20 @@ test('F5 carta QR a 360 px, modificador, tracking con progreso, aceptar desde PO
       await expect(confirmar(page)).toBeVisible();
       await expect(confirmar(pos2)).toBeVisible();
       await shot(page, F, '08_pos_minutos');
-      const respuestas: number[] = [];
-      for (const p of [page, pos2]) p.on('response', (r) => { if (/\/api\/qr-orders\/[^/]+\/accept/.test(r.url())) respuestas.push(r.status()); });
-      await Promise.all([confirmar(page).click(), confirmar(pos2).click()]);
-      await expect.poll(() => respuestas.length, { timeout: 20000 }).toBe(2);
+      // LOTE-CAJERO-PERM: al aceptar un POS, el aviso del otro se cierra solo; ese clic puede no alcanzar a salir. Se espera el estado
+      // final (un aviso aceptado y los dos cerrados), no un numero fijo de respuestas ni un tiempo fijo.
+      const enviadas: number[] = []; const respuestas: number[] = [];
+      const esAceptar = (u: string) => /\/api\/qr-orders\/[^/]+\/accept/.test(u);
+      for (const p of [page, pos2]) {
+        p.on('request', (r) => { if (esAceptar(r.url())) enviadas.push(1); });
+        p.on('response', (r) => { if (esAceptar(r.url())) respuestas.push(r.status()); });
+      }
+      const clics = await Promise.allSettled([page, pos2].map((p) => confirmar(p).click({ timeout: 15000 })));
+      expect(clics.some((x) => x.status === 'fulfilled'), 'al menos un POS confirma').toBe(true);
+      await expect.poll(() => respuestas.some((s) => s < 300), { message: 'una aceptacion responde OK', timeout: 75000 }).toBe(true);
+      await expect.poll(() => respuestas.length === enviadas.length, { message: 'toda aceptacion enviada tiene respuesta', timeout: 75000 }).toBe(true);
+      for (const p of [page, pos2]) await expect(tarjeta(p), 'el aviso se cierra en los dos POS').toHaveCount(0, { timeout: 45000 });
       respuestas.sort();
-      expect(respuestas[0], 'la primera aceptacion responde OK').toBeLessThan(300);
-      await page.waitForTimeout(1500);
       await shot(page, F, '09_pos_aceptado');
       await shot(pos2, F, '10_pos2_tras_doble');
 

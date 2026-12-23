@@ -10,7 +10,8 @@ export interface CashSession {
   closedById:           string | null;
   openedAt:             string;
   closedAt:             string | null;
-  openingCash:          number;
+  openingCash?:         number;  // LOTE-CAJERO-PERM: ausente en el turno abierto sin cash.view_expected
+  cashHidden?:          boolean;
   closingCash:          number | null;
   status:               'OPEN' | 'CLOSED';
   notes:                string | null;
@@ -46,8 +47,8 @@ export interface CuadreItem {
 
 /** Hotfix #256: propinas (payments.isTip) de la sesión; no son venta */
 export interface CuadreTips {
-  total:    number;
-  cash:     number;
+  total?:   number;
+  cash?:    number;
   byMethod: CuadreItem[];
 }
 
@@ -58,10 +59,12 @@ export interface CuadreResponse {
   sessionStatus: 'OPEN' | 'CLOSED';
   openedAt:      string;
   closedAt:      string | null;
-  openingCash:   number;
-  cashSales:     number;
-  expectedCash:  number;
-  totalSales:    number;
+  // LOTE-CAJERO-PERM: con cashHidden no llegan apertura, ventas en efectivo, esperado ni los totales
+  cashHidden?:   boolean;
+  openingCash?:  number;
+  cashSales?:    number;
+  expectedCash?: number;
+  totalSales?:   number;
   totalOrders:   number;
   byMethod:      CuadreItem[];
   tips?:         CuadreTips;
@@ -138,7 +141,8 @@ export const cashRegistersService = {
         closedById:  null,
         openedAt:    String(raw.session.openedAt),
         closedAt:    null,
-        openingCash: Number(raw.session.openingCash),
+        openingCash: raw.session.openingCash == null ? undefined : Number(raw.session.openingCash),
+        cashHidden:  raw.session.cashHidden === true,
         closingCash: null,
         status:      'OPEN' as const,
         notes:       null,
@@ -147,8 +151,8 @@ export const cashRegistersService = {
   },
 
   /** Cuadre de la sesión activa — ventas agrupadas por método de pago */
-  async getCuadre(registerId: string): Promise<CuadreResponse> {
-    const { data } = await api.get<ApiResponse>(`/cash-registers/${registerId}/cuadre`);
+  async getCuadre(registerId: string, countedCash?: number): Promise<CuadreResponse> {
+    const { data } = await api.get<ApiResponse>(`/cash-registers/${registerId}/cuadre${qs({ countedCash })}`);
     return data;
   },
 
@@ -227,13 +231,13 @@ export const cashRegistersService = {
     return (data?.job_id ? data : data?.data) as { job_id: string; printer: string; partial: boolean };
   },
 
-  async getSessionCuadre(registerId: string) {
-    const { data } = await api.get<ApiResponse>(`/cash-registers/${registerId}/cuadre`);
+  async getSessionCuadre(registerId: string, countedCash?: number) {
+    const { data } = await api.get<ApiResponse>(`/cash-registers/${registerId}/cuadre${qs({ countedCash })}`);
     return data;
   },
 
-  async getSessionCuadreById(sessionId: string) {
-    const { data } = await api.get<ApiResponse>(`/cash-registers/sessions/${sessionId}/cuadre`);
+  async getSessionCuadreById(sessionId: string, countedCash?: number) {
+    const { data } = await api.get<ApiResponse>(`/cash-registers/sessions/${sessionId}/cuadre${qs({ countedCash })}`);
     return data;
   },
 };

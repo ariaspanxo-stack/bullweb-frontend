@@ -116,6 +116,12 @@ export function JustificativosTab({ employees }: JustificativosTabProps) {
     }
   };
 
+  // LOTE-CAJERO-PERM
+  const verDocumento = (referencia: string) => {
+    attendanceService.abrirDocumento(referencia.split('/').pop() ?? '')
+      .catch(() => toast.error('No se pudo abrir el documento'));
+  };
+
   const triggerUpload = (id: string) => {
     setUploadingId(id);
     if (fileInputRef.current) {
@@ -335,14 +341,13 @@ export function JustificativosTab({ employees }: JustificativosTabProps) {
                   </td>
                   <td className="px-4 py-3">
                     {j.documento_url ? (
-                      <a
-                        href={`/api/attendance/uploads/justificativos/${j.documento_url.split('/').pop()}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-xs text-slate-700 hover:text-slate-700 font-medium"
+                      <button
+                        type="button"
+                        onClick={() => verDocumento(j.documento_url)}
+                        className="min-h-[44px] inline-flex items-center gap-1 text-xs text-slate-700 hover:text-slate-900 font-medium"
                       >
                         <Eye className="w-3 h-3" /> Ver doc
-                      </a>
+                      </button>
                     ) : (
                       uploadingId === j.id ? (
                         <div className="flex items-center gap-1.5 text-xs text-gray-500">

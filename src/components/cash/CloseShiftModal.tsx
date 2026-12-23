@@ -16,7 +16,7 @@ import {
   type CuadreItem,
   type CuadreTips,
 } from '../../services/cashRegistersService';
-import { isCash, OCULTO_HASTA_CONTAR } from './arqueoCiego'; // LOTE-POST-CADENA
+import { conteoEscrito, isCash, OCULTO_HASTA_CONTAR, sinEfectivo } from './arqueoCiego'; // LOTE-POST-CADENA
 import toast from 'react-hot-toast';
 import { format, formatDistanceStrict } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -66,16 +66,29 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
   const closedRef  = useRef(false);
 
   // Cuadre en tiempo real
-  const { data: cuadre, isLoading: cuadreLoading } = useQuery({
+  const { data: cuadreBase, isLoading: cuadreLoading } = useQuery({
     queryKey:        ['cuadre', register.id],
     queryFn:         () => cashRegistersService.getCuadre(register.id),
     refetchInterval: 30_000,
     staleTime:       20_000,
   });
 
+  // LOTE-CAJERO-PERM: sin cash.view_expected el efectivo llega recien al volver a pedir el cuadre con el conteo
+  const conteo = conteoEscrito(closingCash);
+  const pedirConConteo = conteo !== null && sinEfectivo(cuadreBase);
+  const { data: cuadreContado, isError: falloConteo, refetch: reintentarConteo } = useQuery({
+    queryKey:        ['cuadre', register.id, session.id, 'conteo'],
+    queryFn:         () => cashRegistersService.getCuadre(register.id, conteo ?? 0),
+    enabled:         pedirConConteo,
+    refetchInterval: 30_000,
+    gcTime:          0,
+  });
+  const cuadre = pedirConConteo && cuadreContado ? cuadreContado : cuadreBase;
+  const oculto = !closingCash || sinEfectivo(cuadre);
+
   const closingAmount = parseFloat(closingCash);
-  const expectedCash  = cuadre?.expectedCash ?? 0;
-  const diff = !isNaN(closingAmount) ? closingAmount - expectedCash : null;
+  const expectedCash  = cuadre?.expectedCash;
+  const diff = !isNaN(closingAmount) && !sinEfectivo(cuadre) ? closingAmount - (expectedCash ?? 0) : null;
   const needsJustification = diff !== null && Math.abs(diff) > 10_000;
   // LOTE UX2-POS (H06): al aparecer la diferencia, la justificacion se trae a la vista (a 768 px quedaba bajo el pliegue)
   const justifRef = useRef<HTMLDivElement>(null);
@@ -86,14 +99,14 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
 
   // Hotfix #256: propinas aparte de las ventas (mismo estilo que el desglose)
   const renderTips = (tips?: CuadreTips, ciego = false) => {
-    if (!tips || tips.total <= 0) return null;
+    if (!tips || (tips.total === undefined ? tips.byMethod.length === 0 : tips.total <= 0)) return null;
     return (
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
           <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide">Propinas</p>
           {ciego
             ? <span className="text-xs text-slate-500">{OCULTO_HASTA_CONTAR}</span>
-            : <span className="text-sm font-bold text-gray-800">{formatCLP(tips.total)}</span>}
+            : <span className="text-sm font-bold text-gray-800">{formatCLP(tips.total ?? 0)}</span>}
         </div>
         {tips.byMethod.map((p) => (
           <div
@@ -130,6 +143,8 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
       setError('Ingresa un monto válido');
       return;
     }
+
+    if (sinEfectivo(cuadre)) return; // aun no llega el efectivo esperado
 
     if (needsJustification && justification.trim().length < 5) {
       setError('La diferencia supera $10.000. Debes ingresar una justificación de al menos 5 caracteres.');
@@ -209,7 +224,7 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
         // La BD cerro pero la respuesta no se pudo leer: releer la sesion
         const recovered = await recoverFromServer().catch(() => null);
         setCloseResult(recovered ?? {
-          totalSales: null, totalOrders: null, openingCash: session.openingCash,
+          totalSales: null, totalOrders: null, openingCash: num(session.openingCash),
           expectedCash: null, closingCash: closingAmount, difference: null,
           byMethod: [], totalCashIn: 0, totalCashOut: 0, recovered: true,
         });
@@ -471,17 +486,17 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
                 })()}
 
                 {/* KPIs: LOTE-POST-CADENA, recien con el conteo escrito (el total menos los otros medios deja ver el efectivo) */}
-                {closingCash && (
+                {!oculto && (
                 <div data-testid="arqueo-kpis" className="grid grid-cols-2 gap-2">
                   <div className="bg-gray-50 rounded-2xl p-3 text-center">
                     <p className="text-sm font-black text-gray-800 leading-tight">
-                      {formatCLP(cuadre.totalSales)}
+                      {formatCLP(cuadre.totalSales ?? 0)}
                     </p>
                     <p className="text-xs text-gray-400 mt-0.5">Total ventas</p>
                   </div>
                   <div className="bg-gray-50 rounded-2xl p-3 text-center">
                     <p className="text-sm font-black text-gray-800 leading-tight">
-                      {formatCLP(session.openingCash)}
+                      {formatCLP(Number(cuadre.openingCash ?? session.openingCash ?? 0))}
                     </p>
                     <p className="text-xs text-gray-400 mt-0.5">Apertura</p>
                   </div>
@@ -502,13 +517,13 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
                             : <CreditCard className="w-4 h-4 text-slate-500" />
                           }
                           <span className="text-sm font-medium text-gray-700">{p.method}</span>
-                          {!(isCash(p.method) && !closingCash) && (
+                          {!(isCash(p.method) && oculto) && (
                           <span className="text-xs text-gray-400">
                             ({p.count} pago{p.count !== 1 ? 's' : ''})
                           </span>
                           )}
                         </div>
-                        {isCash(p.method) && !closingCash
+                        {isCash(p.method) && oculto
                           ? <span className="text-xs text-slate-500">{OCULTO_HASTA_CONTAR}</span>
                           : <span className="text-sm font-bold text-gray-800">{formatCLP(p.total)}</span>}
                       </div>
@@ -516,7 +531,7 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
                   </div>
                 )}
 
-                {renderTips(cuadre.tips, !closingCash)}
+                {renderTips(cuadre.tips, oculto)}
 
                 {/* LOTE MP-A: pagos en linea sin turno adoptados al abrir este turno, aparte de los cobros del turno */}
                 {Number((cuadre as { onlineAdopted?: { count: number } }).onlineAdopted?.count ?? 0) > 0 && (
@@ -531,9 +546,13 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
                 )}
 
                 {/* Efectivo esperado: LOTE UX2-POS (H07) arqueo a ciegas, se muestra recien con el conteo escrito */}
-                {!closingCash ? (
+                {oculto ? (
                   <div data-testid="arqueo-esperado-oculto" className="bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-sm text-slate-600">
-                    Apertura, total de ventas y efectivo esperado: se muestran al ingresar tu conteo.
+                    {!closingCash
+                      ? 'Apertura, total de ventas y efectivo esperado: se muestran al ingresar tu conteo.'
+                      : falloConteo
+                        ? <button type="button" onClick={() => reintentarConteo()} className="min-h-[44px] font-semibold text-slate-700 underline">No se pudo traer el efectivo esperado. Reintentar</button>
+                        : 'Calculando el efectivo esperado...'}
                   </div>
                 ) : (
                 <div data-testid="arqueo-esperado" className="bg-orange-50 border border-orange-100 rounded-2xl px-4 py-3">
@@ -542,12 +561,12 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
                       Efectivo esperado en caja
                     </span>
                     <span className="text-lg font-black text-orange-700">
-                      {formatCLP(expectedCash)}
+                      {formatCLP(expectedCash ?? 0)}
                     </span>
                   </div>
                   {/* HOTFIX 299 (B2-07): formula del esperado con montos (mismo calculo del backend) */}
                   <p className="text-xs text-orange-600 mt-1">
-                    Apertura {formatCLP(Number(cuadre.openingCash ?? session.openingCash))}
+                    Apertura {formatCLP(Number(cuadre.openingCash ?? session.openingCash ?? 0))}
                     {' '}+ ventas en efectivo {formatCLP(Number(cuadre.cashSales ?? 0))}
                     {' '}+ propinas en efectivo {formatCLP(Number(cuadre.tips?.cash ?? 0))}
                     {' '}+ ingresos {formatCLP(Number(cuadre.totalCashIn ?? 0))}
@@ -699,7 +718,7 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
           <button
             type="submit"
             form="close-shift-form"
-            disabled={loading || closedRef.current || !closingCash || faltaJustificar}
+            disabled={loading || closedRef.current || !closingCash || faltaJustificar || sinEfectivo(cuadre)}
             className="flex-1 min-h-[44px] py-3 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-2xl transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {loading ? (

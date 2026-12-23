@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { exportSheet, clp, fmtDateTime } from '@/utils/exportExcel';
 import { cashRegistersService } from '@/services/cashRegistersService';
-import { OCULTO, useEsCajero } from '@/components/cash/arqueoCiego'; // LOTE-POST-CADENA
+import { OCULTO, sinEfectivo } from '@/components/cash/arqueoCiego'; // LOTE-POST-CADENA
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 const fmt = (v: number) =>
@@ -36,8 +36,7 @@ interface SessionMovementsState {
 
 // ─── Componente ──────────────────────────────────────────────────────────────
 export const TabMovimientos = () => {
-  const esCajero = useEsCajero();
-  const tapar = (s: any): boolean => esCajero && s?.status === 'OPEN'; // apertura del turno abierto: oculta hasta el conteo
+  const tapar = sinEfectivo; // LOTE-CAJERO-PERM: apertura del turno abierto que el servidor no envio
   const [expandedId,    setExpandedId]    = useState<string | null>(null);
   const [movementsMap, setMovementsMap]  = useState<Record<string, SessionMovementsState>>({});
 

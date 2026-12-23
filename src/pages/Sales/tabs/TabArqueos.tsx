@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw, Loader2, FileDown, ChevronRight, Check, PlusCircle, Trash2, TrendingUp, TrendingDown, AlertTriangle, Clock, User, Info, Printer } from 'lucide-react';
 import { exportSheet } from '@/utils/exportExcel';
 import { cashRegistersService } from '@/services/cashRegistersService';
-import { isCash, OCULTO, OCULTO_HASTA_CONTAR, useEsCajero } from '../../../components/cash/arqueoCiego'; // LOTE-POST-CADENA
+import { conteoEscrito, isCash, OCULTO, OCULTO_HASTA_CONTAR, sinEfectivo } from '../../../components/cash/arqueoCiego'; // LOTE-POST-CADENA
 import toast from 'react-hot-toast';
 import { usePermission } from '@/hooks/usePermission';
 import { createPortal } from 'react-dom'; // HOTFIX 299
@@ -61,7 +61,6 @@ function LiveDuration({ openedAt }: { openedAt: string }) {
 export const TabArqueos = () => {
   const qc = useQueryClient();
 
-  const esCajero = useEsCajero();
   const canIncome  = usePermission('cash_movements.income');
   const canExpense = usePermission('cash_movements.expense');
 
@@ -146,7 +145,7 @@ export const TabArqueos = () => {
   const registerId: string | undefined =
     activeSession?.registerId ?? selectedSession?.registerId ?? fallbackRegisterId;
 
-  const { data: cuadre, isLoading: loadingCuadre, refetch: refetchCuadre } = useQuery({
+  const { data: cuadreBase, isLoading: loadingCuadre, refetch: refetchCuadre } = useQuery({
     queryKey: ['cash-cuadre', selectedSession?.id],
     queryFn: () => cashRegistersService.getSessionCuadreById(selectedSession!.id),
     enabled: !!selectedSession?.id,
@@ -156,6 +155,18 @@ export const TabArqueos = () => {
     refetchOnWindowFocus: true,
     refetchInterval: selectedSession?.status === 'OPEN' ? 15000 : false,
   });
+  // LOTE-CAJERO-PERM: sin cash.view_expected el efectivo llega recien al volver a pedir el cuadre con el conteo
+  const conteo = conteoEscrito(userAmounts['Efectivo'] ?? '');
+  const pedirConConteo = conteo !== null && isActiveSelected && sinEfectivo(cuadreBase);
+  const { data: cuadreContado } = useQuery({
+    queryKey: ['cash-cuadre', selectedSession?.id, 'conteo'],
+    queryFn: () => cashRegistersService.getSessionCuadreById(selectedSession!.id, conteo ?? 0),
+    enabled: pedirConConteo,
+    staleTime: 0,
+    gcTime: 0,
+    refetchInterval: 15000,
+  });
+  const cuadre: any = pedirConConteo && cuadreContado ? cuadreContado : cuadreBase;
 
   const byMethod: any[] = cuadre?.byMethod ?? [];
   const sistemaInicial: number = Number(cuadre?.openingCash ?? selectedSession?.openingCash ?? 0);
@@ -181,7 +192,7 @@ export const TabArqueos = () => {
   // misma formula del backend, sobre lo declarado en Efectivo.
   const efectivoDeclarado: number = parseFloat(userAmounts['Efectivo'] ?? '') || 0;
   // LOTE-POST-CADENA: turno abierto sin conteo de efectivo escrito = arqueo a ciegas
-  const ciego: boolean = isActiveSelected && (userAmounts['Efectivo'] ?? '').trim() === '';
+  const ciego: boolean = isActiveSelected && ((userAmounts['Efectivo'] ?? '').trim() === '' || sinEfectivo(cuadre ?? selectedSession));
   const oculto = <span className="text-xs font-normal text-slate-500 text-right">{OCULTO_HASTA_CONTAR}</span>;
   const closedDifference: number | null =
     selectedSession?.difference != null && !isNaN(Number(selectedSession.difference))
@@ -296,7 +307,7 @@ export const TabArqueos = () => {
     // BUG-2: closingByMethod persistido en la sesión tiene prioridad
     const closingByMethod = (selectedSession as any)?.closingByMethod as Record<string, number> | null | undefined
       ?? cuadre?.closingByMethod as Record<string, number> | null | undefined;
-    const tapar = esCajero && ciego; // LOTE-POST-CADENA: Cajero sin conteo
+    const tapar = sinEfectivo(cuadre); // LOTE-CAJERO-PERM: el servidor no envio el efectivo
     const rows: any[] = byMethod.map((m: any) => tapar && isCash(m.method) ? {
       Metodo: METHOD_LABELS[m.method] ?? m.method, Transacciones: OCULTO, 'Sistema (CLP)': OCULTO, 'Usuario (CLP)': '', 'Diferencia (CLP)': OCULTO,
     } : ({
@@ -681,7 +692,7 @@ export const TabArqueos = () => {
                   </div>
                 )}
               </div>
-              {tipsTotal > 0 && (
+              {(tipsTotal > 0 || (sinEfectivo(cuadre) && tipsByMethod.length > 0)) && (
                 <div className="py-2 border-t border-gray-100">
                   <div className="flex justify-between">
                     <span className="text-gray-600 font-semibold uppercase text-xs tracking-wide">Propinas</span>

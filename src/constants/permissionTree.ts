@@ -259,6 +259,7 @@ export const PERMISSION_TREE: PermModule[] = [
           { key: 'cash.view',  label: 'Ver arqueos de caja' },
           { key: 'cash.open',  label: 'Abrir turno de caja' },
           { key: 'cash.close', label: 'Cerrar turno de caja' },
+          { key: 'cash.view_expected', label: 'Ver efectivo esperado antes del conteo' }, // LOTE-CAJERO-PERM
         ],
       },
       {

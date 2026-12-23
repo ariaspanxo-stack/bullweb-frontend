@@ -62,7 +62,24 @@ export const attendanceService = {
   /** Listar justificativos (requiere employees.view) */
   async getJustificativos(params?: { employeeId?: string; estado?: string; from?: string; to?: string }) {
     const { data } = await api.get(`/attendance/justificativos${qs(params)}`);
-    return data.data as Justificativo[];
+    return data as Justificativo[]; // LOTE-CAJERO-PERM: api ya desenvuelve { success, data }; con data.data la lista salia vacia
+  },
+
+  /** LOTE-CAJERO-PERM: abre el documento con la sesion del panel (un enlace directo no lleva el token y respondia 401). */
+  async abrirDocumento(archivo: string) {
+    const pestana = window.open('', '_blank'); // antes de esperar la respuesta: despues el navegador la bloquea
+    try {
+      const { data } = await api.get<Blob>(`/attendance/uploads/justificativos/${encodeURIComponent(archivo)}`, { responseType: 'blob' });
+      // El blob corre con el origen del panel: solo se muestran los tipos que acepta la subida
+      if (!['application/pdf', 'image/jpeg', 'image/png'].includes(data.type)) throw new Error('Tipo de documento no permitido');
+      const url = URL.createObjectURL(data);
+      if (pestana) pestana.location.href = url;
+      else { const a = document.createElement('a'); a.href = url; a.download = archivo; a.click(); }
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e) {
+      pestana?.close();
+      throw e;
+    }
   },
 
   /** Crear justificativo (sin auth — puede usarse desde admin también) */

@@ -163,6 +163,7 @@ const GASTRO_CATEGORIES: { label: string; icon: string; modules: GastroMod[] }[]
       { key: 'cash', label: 'Caja', icon: '\ud83c\udfe7', std: ['view','create'],
         sup: [
           { key: 'blind_close',      label: 'Cierre Ciego (Sin Ver Total)', icon: '\ud83d\ude48', risk: 'critical', moduleKey: 'cash', moduleLabel: 'Caja', description: 'El cajero no ve el total esperado hasta terminar el arqueo. Previene manipulaci\u00f3n.' },
+          { key: 'view_expected',    label: 'Ver Efectivo Esperado Antes del Conteo', icon: '\ud83d\udcb0', risk: 'high', moduleKey: 'cash', moduleLabel: 'Caja', description: 'Sin este permiso, el turno abierto no muestra apertura, ventas ni propinas en efectivo hasta ingresar el conteo' },
           { key: 'open_drawer',      label: 'Abrir Caj\u00f3n Sin Venta',        icon: '\ud83d\uddc4\ufe0f', risk: 'high',     moduleKey: 'cash', moduleLabel: 'Caja', description: 'Abre el caj\u00f3n de dinero sin registrar una venta asociada' },
           { key: 'petty_cash',       label: 'Gastos de Caja Chica',         icon: '\ud83d\udcb5', risk: 'high',     moduleKey: 'cash', moduleLabel: 'Caja', description: 'Registra egresos de caja por gastos operativos menores' },
           { key: 'register_expense', label: 'Registrar Gasto Manual',       icon: '\ud83d\udcdd', risk: 'high',     moduleKey: 'cash', moduleLabel: 'Caja', description: 'Ingresa egresos no categorizados en la caja del d\u00eda' },
@@ -781,7 +782,7 @@ export default function RBACPage() {
       'tables.view', 'tables.manage', 'tables.assign',
       'sales.view', 'sales.export',
       'reports.view', 'reports.export',
-      'cash.view', 'cash.open', 'cash.close',
+      'cash.view', 'cash.view_expected', 'cash.open', 'cash.close',
       'billing.view', 'billing.issue_boleta', 'billing.issue_factura',
       'customers.view', 'customers.manage',
       'employees.view',

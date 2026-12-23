@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom';
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { cashRegistersService } from '@/services/cashRegistersService';
-import { isCash, OCULTO, OCULTO_HASTA_CONTAR, useEsCajero } from '../components/cash/arqueoCiego'; // LOTE-POST-CADENA
+import { conteoEscrito, isCash, OCULTO, OCULTO_HASTA_CONTAR, sinEfectivo } from '../components/cash/arqueoCiego'; // LOTE-POST-CADENA
 import Button from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useConfirm } from '@/hooks/useConfirm';
@@ -52,7 +52,6 @@ function StatusBadge({ open }: { open: boolean }) {
 export default function CashRegisters() {
   const qc = useQueryClient();
   const { confirm: confirmDialog, dialogProps } = useConfirm();
-  const esCajero = useEsCajero(); // LOTE-POST-CADENA
   const [tab, setTab] = useState<'registers' | 'sessions'>('registers');
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
   const [editingRegister, setEditingRegister] = useState<any>(null);
@@ -119,7 +118,7 @@ export default function CashRegisters() {
       Caja: s.register?.name ?? '—',
       Apertura: s.openedAt ? new Date(s.openedAt).toLocaleString('es-CL') : '—',
       Cierre: s.closedAt ? new Date(s.closedAt).toLocaleString('es-CL') : '—',
-      'Efectivo apertura': esCajero && s.status === 'OPEN' ? OCULTO : s.openingCash ?? 0,
+      'Efectivo apertura': sinEfectivo(s) ? OCULTO : s.openingCash ?? 0,
       'Efectivo cierre': s.closingCash ?? 0,
       Estado: s.status,
       Notas: s.notes ?? '',
@@ -290,7 +289,7 @@ export default function CashRegisters() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-slate-600">{fmtDate(s.closedAt)}</td>
-                    <td className="px-4 py-3 text-slate-700">{esCajero && s.status === 'OPEN' ? OCULTO : fmtCLP(s.openingCash)}</td>
+                    <td className="px-4 py-3 text-slate-700">{sinEfectivo(s) ? OCULTO : fmtCLP(s.openingCash)}</td>
                     <td className="px-4 py-3 text-slate-700">{fmtCLP(s.closingCash)}</td>
                     <td className="px-4 py-3">
                       <StatusBadge open={s.status === 'OPEN'} />
@@ -425,10 +424,11 @@ function RegisterModal({ register, onClose, onSave, loading }: {
 
 // ─── CloseSessionModal ────────────────────────────────────────────────────────
 interface CuadreData {
-  openingCash: number;
-  cashSales: number;
-  expectedCash: number;
-  totalSales: number;
+  cashHidden?: boolean; // LOTE-CAJERO-PERM
+  openingCash?: number;
+  cashSales?: number;
+  expectedCash?: number;
+  totalSales?: number;
   byMethod: { method: string; count: number; total: number }[];
 }
 
@@ -450,9 +450,23 @@ function CloseSessionModal({ register, onClose, onSave, loading }: {
       .finally(() => setCuadreLoading(false));
   }, [register.id]);
 
+  // LOTE-CAJERO-PERM: sin cash.view_expected, el efectivo llega al volver a pedir el cuadre con el conteo escrito
+  const conteo = conteoEscrito(closingCash);
+  const faltaEfectivo = sinEfectivo(cuadre);
+  useEffect(() => {
+    if (conteo === null || !faltaEfectivo) return;
+    let vigente = true;
+    const t = setTimeout(() => {
+      cashRegistersService.getSessionCuadre(register.id, conteo)
+        .then((data: any) => { if (vigente) setCuadre(data); })
+        .catch(() => { if (vigente) toast.error('No se pudo traer el efectivo esperado. Vuelve a escribir tu conteo.'); });
+    }, 300);
+    return () => { vigente = false; clearTimeout(t); };
+  }, [conteo, faltaEfectivo, register.id]);
+
   const closing = Number(closingCash) || 0;
-  const ciego = closingCash.trim() === '';
-  const diff = cuadre && !ciego ? closing - cuadre.expectedCash : null;
+  const ciego = closingCash.trim() === '' || faltaEfectivo;
+  const diff = cuadre && !ciego ? closing - (cuadre.expectedCash ?? 0) : null;
 
   return (
     createPortal(<div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 text-slate-900">

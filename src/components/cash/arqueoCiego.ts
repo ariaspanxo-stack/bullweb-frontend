@@ -1,18 +1,21 @@
 // LOTE-POST-CADENA: arqueo a ciegas en las tres pantallas de cierre (POS, Cajas y Ventas > Arqueos). Hasta escribir el conteo no se
 // muestran apertura, ventas en efectivo, propinas en efectivo ni los totales que permiten deducirlas (total de ventas y de propinas).
-import { useAuthStore } from '@/store/authStore';
-
 export const OCULTO_HASTA_CONTAR = 'Se muestra al ingresar tu conteo';
 
 export function isCash(methodName: string): boolean {
   return /efectivo|cash|contado/i.test(methodName);
 }
 
-// Rol Cajero: ademas, con el turno abierto no ve el efectivo en Imprimir arqueo parcial, Exportar, /caja, Movimientos ni la lista de Cajas.
-// Administrador, Gerente y los demas roles siguen viendo todo ahi. Misma regla de nombre que el backend (print-arqueo).
+// LOTE-CAJERO-PERM: quien no tiene el permiso cash.view_expected recibe el turno abierto sin apertura, ventas ni propinas en efectivo
+// (el servidor no envia esos campos y marca cashHidden). El panel solo mira lo que llego: nunca el rol ni los permisos guardados.
 export const OCULTO = 'Oculto';
 
-export function useEsCajero(): boolean {
-  const rol = useAuthStore((s) => s.user?.role?.name ?? '');
-  return /^cajer[oa]\b/i.test(String(rol).trim());
+export function sinEfectivo(dato: unknown): boolean {
+  return (dato as { cashHidden?: boolean } | null | undefined)?.cashHidden === true;
+}
+
+/** Conteo escrito y valido; con el, el servidor entrega el efectivo esperado del turno abierto. */
+export function conteoEscrito(valor: string): number | null {
+  const n = valor.trim() === '' ? NaN : Number(valor);
+  return Number.isFinite(n) && n >= 0 ? n : null;
 }

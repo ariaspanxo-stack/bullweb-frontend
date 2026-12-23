@@ -266,3 +266,36 @@ test('F26 Ver doc: el justificativo abre su documento con la sesion, sin 401', a
     expect((await page.request.get(`/api/attendance/uploads/justificativos/${archivo}`)).status(), 'sin sesion').toBe(401);
   } finally { borrar(); }
 });
+
+// LOTE-JUST-DOC: todo por pantalla, como lo hace el local: crear el justificativo, cancelar el selector, subir y abrir.
+test('F26 subir documento: crear justificativo, subir el PDF desde el panel y abrirlo; el archivo queda en la carpeta privada del local', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await loginPanel(page, creds().admin);
+  const nota = 'E2E-PW-JUST ' + Date.now().toString(36);
+  const fila = () => page.locator('tbody tr').filter({ hasText: nota });
+  try {
+    await goto(page, '/employees'); await page.getByRole('button', { name: /Justificativos/ }).first().click({ timeout: 70000 });
+    await page.getByRole('button', { name: 'Nuevo Justificativo' }).click({ timeout: 70000 });
+    const form = page.locator('div.bg-slate-50').filter({ has: page.getByRole('heading', { name: 'Nuevo Justificativo' }) });
+    await form.locator('select').first().selectOption({ index: 1 }); await form.getByPlaceholder('Opcional…').fill(nota);
+    const crea = page.waitForResponse((r) => r.url().endsWith('/api/attendance/justificativo') && r.request().method() === 'POST', { timeout: 70000 });
+    await form.getByRole('button', { name: 'Crear' }).click(); expect((await crea).status(), 'crear desde el panel').toBe(201);
+    await expect(fila()).toBeVisible({ timeout: 70000 });
+    const subir = fila().getByRole('button', { name: 'Subir' });
+    await test.step('abrir el selector y no elegir nada no deja la fila pegada', async () => {
+      const sel = page.waitForEvent('filechooser'); await subir.click(); await sel; await expect(subir).toBeVisible();
+    });
+    await test.step('un tipo no permitido avisa el motivo', async () => {
+      const sel = page.waitForEvent('filechooser'); await subir.click(); await (await sel).setFiles({ name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.from('hola') });
+      await expect(page.getByText('Solo se permiten archivos PDF, JPG y PNG')).toBeVisible({ timeout: 70000 }); await expect(subir).toBeVisible();
+    });
+    const sube = page.waitForResponse((r) => /\/api\/attendance\/justificativo\/[^/]+\/documento$/.test(r.url()) && r.status() !== 400, { timeout: 70000 });
+    const sel = page.waitForEvent('filechooser'); await subir.click(); await (await sel).setFiles({ name: '../../certificado.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n') });
+    expect((await sube).status(), 'subida desde el panel').toBe(200); await expect(page.getByText('Documento subido')).toBeVisible();
+    const ver = fila().getByRole('button', { name: 'Ver doc' }); await expect(ver).toBeVisible({ timeout: 70000 }); await shot(page, F, '18_documento_subido');
+    expect(psql(`SELECT documento_url FROM attendance_justificativos WHERE descripcion = '${nota}'`)).toMatch(new RegExp(`^justificativos/${TA}/[0-9a-f-]{36}[.]pdf$`));
+    const resp = page.waitForResponse((r) => r.url().includes('/attendance/uploads/justificativos/'), { timeout: 70000 }); const nueva = page.waitForEvent('popup', { timeout: 70000 });
+    await ver.click(); expect((await resp).status(), 'abrir lo subido').toBe(200); const doc = await nueva; await expect.poll(() => doc.url(), { timeout: 15000 }).toMatch(/^blob:/); await doc.close();
+  } finally { psql(`DELETE FROM attendance_justificativos WHERE descripcion = '${nota}'`); }
+});

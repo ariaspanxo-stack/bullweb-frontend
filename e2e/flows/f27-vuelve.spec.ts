@@ -22,10 +22,10 @@ test.beforeAll(async () => {
   psql(`UPDATE tenants SET settings = settings || '{"emailMonthlyLimit": 1000, "autoInactiveEnabled": true}'::jsonb WHERE id = '${TA}'`);
   [20, 40, 45, 70, 100].forEach((d, i) => psql(`INSERT INTO customers (id, name, email, "tenantId", "updatedAt") VALUES ('f27-${i}', 'F27 Cliente ${i}', 'f27-${i}@cliente.test', '${TA}', now()); INSERT INTO orders (id, "orderNumber", type, status, "userId", "waiterId", "customerId", subtotal, total, "createdAt", "updatedAt", "tenantId") SELECT 'f27-o${i}', 'F27-${i}', 'TAKEAWAY', 'PAID', u.id, u.id, 'f27-${i}', 1000, 1000, now() - interval '${d} days', now(), '${TA}' FROM users u WHERE u."tenantId" = '${TA}' ORDER BY u."createdAt" LIMIT 1`));
   smtp = createServer((s) => {
-    let datos = false; s.on('error', () => {}); s.write('220 falso\r\n');
+    let datos = false; let cola = ''; s.on('error', () => {}); s.write('220 falso\r\n');
     s.on('data', (d) => {
       const t = d.toString('latin1');
-      if (datos) { if (t.includes('\r\n.\r\n')) { datos = false; s.write('250 ok\r\n'); } return; }
+      if (datos) { cola = (cola + t).slice(-5); if (cola === '\r\n.\r\n') { datos = false; cola = ''; s.write('250 ok\r\n'); } return; }
       if (/^EHLO/i.test(t)) s.write('250-falso\r\n250 AUTH PLAIN\r\n'); else if (/^AUTH/i.test(t)) s.write('235 ok\r\n');
       else if (/^RCPT/i.test(t)) { recibidos.push(/<([^>]*)>/.exec(t)?.[1] ?? ''); s.write('250 ok\r\n'); } else if (/^DATA/i.test(t)) { datos = true; s.write('354 va\r\n'); } else if (/^QUIT/i.test(t)) s.end('221 chao\r\n'); else s.write('250 ok\r\n');
     });

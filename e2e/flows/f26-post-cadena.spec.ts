@@ -299,7 +299,8 @@ test('F26 subir documento: crear justificativo, subir el PDF desde el panel y ab
     const resp = page.waitForResponse((r) => r.url().includes('/attendance/uploads/justificativos/'), { timeout: 70000 }); const nueva = page.waitForEvent('popup', { timeout: 70000 });
     // Chrome muestra el PDF en la pestana; el Chromium sin ventana no trae visor y lo descarga desde el mismo blob
     let destino = ''; page.context().on('page', (p) => p.on('download', (d) => { destino = d.url(); }));
-    await ver.click(); const abierto = await resp; expect(abierto.status(), 'abrir lo subido').toBe(200); expect((await abierto.body()).equals(pdf), 'es el archivo subido').toBe(true);
-    const doc = await nueva; await expect.poll(() => destino || (doc.isClosed() ? '' : doc.url()), { timeout: 15000 }).toMatch(/^blob:/); if (!doc.isClosed()) await doc.close();
+    await ver.click(); const abierto = await resp; expect(abierto.status(), 'abrir lo subido').toBe(200);
+    const doc = await nueva; const blob = () => destino || (doc.isClosed() ? '' : doc.url()); await expect.poll(blob, { timeout: 15000 }).toMatch(/^blob:/);
+    expect(await page.evaluate(async (u) => (await fetch(u)).text(), blob()), 'el panel abre el archivo subido').toBe(pdf.toString()); if (!doc.isClosed()) await doc.close();
   } finally { psql(`DELETE FROM attendance_justificativos WHERE descripcion = '${nota}'`); }
 });

@@ -267,6 +267,7 @@ const TYPE_LABELS: Record<string, string> = {
   birthday: 'Cumpleaños',
   welcome:  'Bienvenida',
   vip:      'VIP',
+  VUELVE:   'Te extrañamos', // LOTE-VUELVE
 };
 
 function LogsTable({ logs }: { logs: CampaignLog[] }) {
@@ -342,6 +343,8 @@ export function AutomationsTab() {
   const [testSuccess, setTestSuccess] = useState(false);
   const [testLoading, setTestLoading] = useState(false);
   const [logLimit, setLogLimit]       = useState(50);
+  // LOTE-VUELVE: la reemplaza "Te extrañamos"; la tarjeta queda solo para el local que ya la usaba, para que pueda apagarla
+  const [verInactivos, setVerInactivos] = useState(false);
 
   useEffect(() => {
     load();
@@ -357,6 +360,7 @@ export function AutomationsTab() {
         fidelizacionService.getLogs(logLimit),
       ]);
       setSettings(s);
+      setVerInactivos(s.autoInactiveEnabled);
       setFStats(fs);
       setLogs(l);
     } catch (err: any) {
@@ -505,7 +509,7 @@ export function AutomationsTab() {
 
       {/* Automation cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <AutomationCard
+        {verInactivos && <AutomationCard
           icon={UserX}
           iconColor="text-red-500"
           bgColor="bg-red-50"
@@ -519,7 +523,7 @@ export function AutomationsTab() {
           onTest={() => setConfirmTest('inactive')}
           testing={testing === 'inactive'}
           onEdit={() => setEditingType('inactive')}
-        />
+        />}
         <AutomationCard
           icon={Cake}
           iconColor="text-slate-500"

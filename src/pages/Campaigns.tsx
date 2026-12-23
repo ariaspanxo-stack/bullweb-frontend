@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, RefreshCw, Heart, Zap, BarChart2, Mail, Gift } from 'lucide-react';
+import { Plus, RefreshCw, Heart, Zap, BarChart2, Mail, Gift, UserX } from 'lucide-react';
 import { FidelizacionPaywall } from './Campaigns/FidelizacionPaywall';
 import campaignsService from '@/services/campaignsService';
 import fidelizacionService from '@/services/fidelizacionService';
@@ -17,8 +17,9 @@ import { CreateCampaignModal } from './Campaigns/CreateCampaignModal';
 import { AutomationsTab } from './Campaigns/AutomationsTab';
 import { StatsTab } from './Campaigns/StatsTab';
 import { LoyaltyTab } from './Campaigns/LoyaltyTab';
+import { VuelveTab } from './Campaigns/VuelveTab'; // LOTE-VUELVE
 
-type Tab = 'automations' | 'campaigns' | 'stats' | 'loyalty';
+type Tab = 'automations' | 'vuelve' | 'campaigns' | 'stats' | 'loyalty';
 
 // Hotfix #98 — Patrón buildWhatsAppURL replicado de FidelizacionPaywall.tsx
 const CONTACT_WHATSAPP = '56956739153';
@@ -32,6 +33,7 @@ function buildUpsellWhatsAppURL(): string {
 
 const TABS: { id: Tab; label: string; icon: React.ElementType }[] = [
   { id: 'automations', label: 'Automatizaciones', icon: Zap },
+  { id: 'vuelve',      label: 'Te extrañamos',      icon: UserX },
   { id: 'campaigns',   label: 'Campañas',          icon: Mail },
   { id: 'stats',       label: 'Estadísticas',       icon: BarChart2 },
   { id: 'loyalty',     label: 'Puntos',             icon: Gift },
@@ -224,6 +226,9 @@ export default function Campaigns() {
         )}
         {/* ── Tab: Automatizaciones ── */}
         {activeTab === 'automations' && <AutomationsTab />}
+
+        {/* ── Tab: Te extrañamos (LOTE-VUELVE) ── */}
+        {activeTab === 'vuelve' && <VuelveTab upsellUrl={buildUpsellWhatsAppURL()} />}
 
         {/* ── Tab: Campañas ── */}
         {activeTab === 'campaigns' && (

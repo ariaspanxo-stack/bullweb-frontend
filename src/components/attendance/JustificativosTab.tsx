@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { attendanceService } from '@/services/attendanceService';
+import { useAuthStore } from '@/store/authStore';
 import {
   FileText, Plus, CheckCircle, XCircle, Clock, Upload, Eye,
   ChevronDown, Loader2, Search, X, Paperclip, Download,
@@ -42,6 +43,7 @@ function estadoColor(estado: string) {
 // ─── Component ────────────────────────────────────────────────────────────────
 export function JustificativosTab({ employees }: JustificativosTabProps) {
   const qc = useQueryClient();
+  const { user } = useAuthStore();
 
   // ── Filtros
   const [filterEmp,    setFilterEmp]    = useState('');
@@ -58,7 +60,6 @@ export function JustificativosTab({ employees }: JustificativosTabProps) {
 
   // ── Upload
   const [uploadingId, setUploadingId] = useState<string | null>(null);
-  const [uploadPct,   setUploadPct]   = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // ── Queries
@@ -80,6 +81,7 @@ export function JustificativosTab({ employees }: JustificativosTabProps) {
       fecha:      formFecha,
       tipo:       formTipo,
       descripcion: formDesc || undefined,
+      tenant:     user?.tenantSlug ?? user?.tenantId ?? '',
     }),
     onSuccess: () => {
       toast.success('Justificativo creado');
@@ -88,7 +90,7 @@ export function JustificativosTab({ employees }: JustificativosTabProps) {
       setFormEmpId(''); setFormFecha(new Date().toISOString().slice(0, 10));
       setFormTipo('medico'); setFormDesc('');
     },
-    onError: (err: any) => toast.error(err?.response?.data?.error ?? 'Error al crear justificativo'),
+    onError: (err: any) => toast.error(err?.message ?? 'Error al crear justificativo'),
   });
 
   const approveMut = useMutation({
@@ -103,16 +105,14 @@ export function JustificativosTab({ employees }: JustificativosTabProps) {
 
   const handleUpload = async (justId: string, file: File) => {
     setUploadingId(justId);
-    setUploadPct(0);
     try {
-      await attendanceService.uploadDocumento(justId, file, setUploadPct);
+      await attendanceService.uploadDocumento(justId, file);
       toast.success('Documento subido');
       qc.invalidateQueries({ queryKey: ['justificativos'] });
     } catch (err: any) {
-      toast.error(err?.response?.data?.error ?? 'Error al subir documento');
+      toast.error(err?.message ?? 'Error al subir documento');
     } finally {
       setUploadingId(null);
-      setUploadPct(0);
     }
   };
 
@@ -122,8 +122,7 @@ export function JustificativosTab({ employees }: JustificativosTabProps) {
       .catch(() => toast.error('No se pudo abrir el documento'));
   };
 
-  const triggerUpload = (id: string) => {
-    setUploadingId(id);
+  const triggerUpload = (id: string) => { // LOTE-JUST-DOC: "Subiendo" parte al elegir el archivo; si se cancela el selector no queda pegado
     if (fileInputRef.current) {
       fileInputRef.current.dataset.justId = id;
       fileInputRef.current.click();
@@ -352,7 +351,7 @@ export function JustificativosTab({ employees }: JustificativosTabProps) {
                       uploadingId === j.id ? (
                         <div className="flex items-center gap-1.5 text-xs text-gray-500">
                           <Loader2 className="w-3 h-3 animate-spin" />
-                          {uploadPct > 0 ? `${uploadPct}%` : 'Subiendo…'}
+                          Subiendo…
                         </div>
                       ) : (
                         <button

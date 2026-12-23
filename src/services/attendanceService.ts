@@ -88,9 +88,10 @@ export const attendanceService = {
     fecha: string;
     tipo: Justificativo['tipo'];
     descripcion?: string;
+    tenant: string; // LOTE-JUST-DOC: slug o id del local; la ruta es la del kiosco y sin el responde 400
   }) {
     const { data } = await api.post('/attendance/justificativo', payload);
-    return data.data as Justificativo;
+    return data as Justificativo;
   },
 
   /** Aprobar o rechazar justificativo (requiere employees.manage) */
@@ -100,18 +101,13 @@ export const attendanceService = {
   },
 
   /** Subir documento PDF/JPG/PNG para un justificativo (requiere employees.manage) */
-  async uploadDocumento(id: string, file: File, onProgress?: (pct: number) => void) {
+  async uploadDocumento(id: string, file: File) {
+    if (file.size > 5 * 1024 * 1024) throw new Error('El archivo supera el límite de 5 MB'); // mismo tope del servidor
     const form = new FormData();
     form.append('documento', file);
-    const { data } = await api.post(`/attendance/justificativo/${id}/documento`, form, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-      onUploadProgress: onProgress
-        ? (evt) => {
-            if (evt.total) onProgress(Math.round((evt.loaded * 100) / evt.total));
-          }
-        : undefined,
-    });
-    return data.data;
+    // LOTE-JUST-DOC: api.post convierte el cuerpo a JSON y el archivo no viajaba (400 "No se adjuntó archivo")
+    const { data } = await api.postForm<Justificativo>(`/attendance/justificativo/${id}/documento`, form, 60_000);
+    return data;
   },
 
   // ─── Alertas ───────────────────────────────────────────────────────────────

@@ -54,6 +54,8 @@ if [ "$MODE" = "up" ]; then
   npm run build > "$RUN/backend_e2e_build.log" 2>&1; echo "build_rc=$?"
   S1=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"); S2=$(node -e "console.log(require('crypto').randomBytes(24).toString('hex'))")
   printf 'NODE_ENV=development\nPORT=%s\nDATABASE_URL=postgresql://postgres@127.0.0.1:%s/bullweb_test\nJWT_SECRET=%s\nJWT_EXPIRES_IN=1h\nSTOCK_ALERT_DRY_RUN=true\nATTENDANCE_SECRET=%s\nCORS_ORIGINS=http://127.0.0.1:%s,http://localhost:%s\nFLOW_API_URL=http://127.0.0.1:9\n' "$PBE" "$PPG" "$S1" "$S2" "$PPV" "$PPV" > .env.test
+  # LOTE-VUELVE: el backend local nunca manda correo de verdad (Prisma carga el .env del repo principal): sin Resend y SMTP a este equipo (lo escucha F27)
+  printf 'RESEND_API_KEY=\nSMTP_HOST=127.0.0.1\nSMTP_PORT=%s\nSMTP_SECURE=false\nSMTP_USER=prueba\nSMTP_PASS=prueba\nEMAIL_FROM=BullWeb <pruebas@local.test>\n' "$((PBE + 1000))" >> .env.test
   # LOTE MP-A: solo si la rama trae el modulo: migracion y variables del MP simulado (redirect por el proxy de la lista blanca)
   if [ -d src/modules/mercadopago ]; then
     q -f "$D/_mpa_migracion.sql" > /dev/null; echo "rc_migracion_mpa=$?"

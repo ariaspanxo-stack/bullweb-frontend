@@ -272,6 +272,7 @@ test('F26 subir documento: crear justificativo, subir el PDF desde el panel y ab
   test.setTimeout(240_000);
   await page.setViewportSize({ width: 1366, height: 768 });
   await loginPanel(page, creds().admin);
+  const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
   const nota = 'E2E-PW-JUST ' + Date.now().toString(36);
   const fila = () => page.locator('tbody tr').filter({ hasText: nota });
   try {
@@ -291,11 +292,14 @@ test('F26 subir documento: crear justificativo, subir el PDF desde el panel y ab
       await expect(page.getByText('Solo se permiten archivos PDF, JPG y PNG')).toBeVisible({ timeout: 70000 }); await expect(subir).toBeVisible();
     });
     const sube = page.waitForResponse((r) => /\/api\/attendance\/justificativo\/[^/]+\/documento$/.test(r.url()) && r.status() !== 400, { timeout: 70000 });
-    const sel = page.waitForEvent('filechooser'); await subir.click(); await (await sel).setFiles({ name: '../../certificado.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n') });
+    const sel = page.waitForEvent('filechooser'); await subir.click(); await (await sel).setFiles({ name: '../../certificado.pdf', mimeType: 'application/pdf', buffer: pdf });
     expect((await sube).status(), 'subida desde el panel').toBe(200); await expect(page.getByText('Documento subido')).toBeVisible();
     const ver = fila().getByRole('button', { name: 'Ver doc' }); await expect(ver).toBeVisible({ timeout: 70000 }); await shot(page, F, '18_documento_subido');
     expect(psql(`SELECT documento_url FROM attendance_justificativos WHERE descripcion = '${nota}'`)).toMatch(new RegExp(`^justificativos/${TA}/[0-9a-f-]{36}[.]pdf$`));
     const resp = page.waitForResponse((r) => r.url().includes('/attendance/uploads/justificativos/'), { timeout: 70000 }); const nueva = page.waitForEvent('popup', { timeout: 70000 });
-    await ver.click(); expect((await resp).status(), 'abrir lo subido').toBe(200); const doc = await nueva; await expect.poll(() => doc.url(), { timeout: 15000 }).toMatch(/^blob:/); await doc.close();
+    // Chrome muestra el PDF en la pestana; el Chromium sin ventana no trae visor y lo descarga desde el mismo blob
+    let destino = ''; page.context().on('page', (p) => p.on('download', (d) => { destino = d.url(); }));
+    await ver.click(); const abierto = await resp; expect(abierto.status(), 'abrir lo subido').toBe(200); expect((await abierto.body()).equals(pdf), 'es el archivo subido').toBe(true);
+    const doc = await nueva; await expect.poll(() => destino || (doc.isClosed() ? '' : doc.url()), { timeout: 15000 }).toMatch(/^blob:/); if (!doc.isClosed()) await doc.close();
   } finally { psql(`DELETE FROM attendance_justificativos WHERE descripcion = '${nota}'`); }
 });

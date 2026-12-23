@@ -90,6 +90,7 @@ export function VuelveTab({ upsellUrl }: { upsellUrl: string }) {
   const seg = estado.segmentos[b.days];
   const restan = estado.uso.remaining;
   const noAlcanza = seg.listos > restan;
+  const proximos = Math.min(seg.listos, Math.max(0, restan));
   const elegido = estado.cupones.find((c) => c.id === b.couponId);
 
   const guardar = async (extra: Partial<VuelveConfig> = {}) => {
@@ -144,7 +145,7 @@ export function VuelveTab({ upsellUrl }: { upsellUrl: string }) {
           </div>
           <p className="text-sm text-gray-800 mt-3" data-testid="vuelve-conteo"><strong>{clientes(seg.total)}</strong> con correo {seg.total === 1 ? 'lleva' : 'llevan'} más de {b.days} días sin comprar.</p>
           <p className="text-sm text-gray-600 mt-1" data-testid="vuelve-listos">
-            {seg.listos === 1 ? '1 recibiría' : `${seg.listos.toLocaleString('es-CL')} recibirían`} el correo en el próximo envío.
+            {proximos === 1 ? '1 recibiría' : `${proximos.toLocaleString('es-CL')} recibirían`} el correo en el próximo envío.
             {seg.sinPermiso > 0 && ` ${seg.sinPermiso} no ${seg.sinPermiso === 1 ? 'quiere' : 'quieren'} recibir correos.`}
             {seg.yaEscritos > 0 && ` A ${seg.yaEscritos} ya se les escribió en los últimos 60 días.`}
           </p>

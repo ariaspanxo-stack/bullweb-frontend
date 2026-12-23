@@ -77,11 +77,11 @@ test('F27 Te extrañamos: interruptor, dias, cupon, vista previa, cupo y prueba'
     psql(`INSERT INTO coupons ("tenantId", code, type, value) VALUES ('${TA}', 'F27VUELVE', 'PERCENTAGE', 20); UPDATE tenants SET settings = settings || '{"emailMonthlyLimit": 1}'::jsonb WHERE id = '${TA}'; INSERT INTO campaign_logs (id, "tenantId", "customerId", type, status) VALUES ('f27-log', '${TA}', 'f27-0', 'WELCOME', 'SENT')`);
     await abrir(); await page.getByTestId('vuelve-cupon-select').selectOption({ label: 'Usar F27VUELVE (20 %)' });
     await expect(previa.getByText('F27VUELVE')).toBeVisible(); await expect(page.getByTestId('vuelve-pct')).toHaveCount(0);
-    await expect(page.getByTestId('vuelve-cupo')).toContainText('Te quedan 0 de 1');
+    await expect(page.getByTestId('vuelve-cupo')).toContainText('Te quedan 0 de 1'); await expect(page.getByTestId('vuelve-listos')).toContainText('0 recibirían');
     await page.getByTestId('vuelve-cupo').scrollIntoViewIfNeeded(); await shot(page, F, '03_cupo_y_cupon_del_local');
   });
   await test.step('celular: sin desborde y botones de 44 px', async () => {
-    await page.setViewportSize({ width: 375, height: 812 }); await expect(page.getByTestId('vuelve-guardar')).toBeVisible();
+    await page.setViewportSize({ width: 375, height: 812 }); await abrir(); await expect(page.getByTestId('vuelve-guardar')).toBeVisible();
     expect(await page.getByTestId('vuelve-tab').evaluate((e) => e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().right <= innerWidth)).toBe(true);
     const bajos = await page.getByTestId('vuelve-tab').locator('button, select, input, a').evaluateAll((xs) => xs.filter((x) => x.getBoundingClientRect().height < 44).map((x) => x.outerHTML.slice(0, 80))); expect(bajos).toEqual([]);
     await page.getByTestId('vuelve-tab').scrollIntoViewIfNeeded(); await shot(page, F, '04_celular'); await page.getByTestId('vuelve-guardar').scrollIntoViewIfNeeded(); await shot(page, F, '05_celular_cupon');

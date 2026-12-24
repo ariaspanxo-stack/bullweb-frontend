@@ -3,6 +3,8 @@
 // Lista de mesas ocupadas con estado de cada plato en tiempo real
 // ═══════════════════════════════════════════════════════════════
 
+import { OriginBadge } from '@/components/orders/OriginBadge'; // LOTE-ORIGEN
+import { originOf } from '@/lib/orderOrigin';
 import { RefreshCw, Loader2 } from 'lucide-react';
 import { ElapsedTime } from './ElapsedTime';
 import type { TableWithOrder } from '../hooks/useMeseroActiveOrders';
@@ -208,6 +210,10 @@ export function MeseroActiveOrders({
                     <ElapsedTime createdAt={order.createdAt} />
                   </div>
                 </div>
+
+                {originOf(order) !== 'MANUAL' && (
+                  <div className="mb-2"><OriginBadge origin={originOf(order)} code={order.qrCode} /></div>
+                )}
 
                 {/* Barra de progreso */}
                 {items.length > 0 && (

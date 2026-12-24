@@ -3,6 +3,8 @@
 // ═══════════════════════════════════════════════════════════════
 
 import { User, Clock, DollarSign, Users } from 'lucide-react';
+import { OriginBadge } from '@/components/orders/OriginBadge'; // LOTE-ORIGEN
+import { originOf } from '@/lib/orderOrigin';
 
 interface Props {
   table:   any;
@@ -63,6 +65,8 @@ export function MeseroTableCard({ table, onClick, seccion }: Props) {
             {isOccupied ? 'Ocupada' : 'Libre'}
           </span>
         </div>
+
+        {activeOrder && <OriginBadge origin={originOf(activeOrder)} className="mb-2" />}
 
         {/* Capacidad */}
         <div className="flex items-center gap-1 text-gray-500">

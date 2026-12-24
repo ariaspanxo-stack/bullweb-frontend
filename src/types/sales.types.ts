@@ -13,6 +13,9 @@ export interface CancelledItem {
 }
 
 export interface Sale {
+  origin?: import('@/lib/orderOrigin').OrderOrigin; // LOTE-ORIGEN
+  qrCode?: string | null;
+  cobro?: import('@/lib/orderOrigin').Cobro | null;
   id: string;
   saleNumber: string;
   orderNumber?: string;       // nombre real del backend

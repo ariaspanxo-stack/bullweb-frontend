@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { ModifierGroupsModal, hasModifierGroups } from './ModifierGroupsModal'; // HOTFIX 291
 import { OrderTicket } from './OrderTicket';
+import { OriginBadge, CobroBadge } from '../../orders/OriginBadge'; // LOTE-ORIGEN
 import { useRestaurant } from '../../../contexts/RestaurantContext';
 import { restaurantService } from '../../../services/restaurantService';
 import { posService } from '../../../services/posService';
@@ -510,9 +511,6 @@ export function DeliveryOrderModal({
                   </p>
                   <h2 className="text-lg font-bold leading-tight truncate">
                     #{currentOrder.saleNumber ?? currentOrder.orderNumber ?? currentOrder.id.slice(-6)}
-                    {currentOrder.customerName && (
-                      <span className="font-normal text-white/80 ml-2">— {currentOrder.customerName}</span>
-                    )}
                   </h2>
                 </div>
               </div>
@@ -534,32 +532,33 @@ export function DeliveryOrderModal({
               </div>
             </div>
 
-            {/* Info cliente — solo delivery */}
-            {isDelivery && (deliveryAddress || customerPhone) && (
-              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-                {deliveryAddress && (
-                  <span className="flex items-center gap-1 text-xs text-white/80">
-                    <MapPin size={12} />
-                    {deliveryAddress}
-                    {customerCity && <span className="text-white/60">, {customerCity}</span>}
-                  </span>
-                )}
-                {customerPhone && (
-                  <span className="flex items-center gap-1 text-xs text-white/80">
-                    <Phone size={12} />
-                    {customerPhone}
-                  </span>
-                )}
-              </div>
-            )}
-
-            {/* Info cliente — mostrador */}
-            {!isDelivery && currentOrder.customerName && (
-              <div className="mt-1 flex items-center gap-1 text-xs text-white/80">
-                <User size={12} />
-                {currentOrder.customerName}
-              </div>
-            )}
+            {/* LOTE-ORIGEN: datos del cliente legibles (nombre, telefono, direccion), origen y cobro */}
+            <div className="mt-3 flex flex-col gap-1.5 min-w-0" data-testid="detalle-cliente">
+              {(currentOrder.origin !== 'MANUAL' || (isDelivery && currentOrder.cobro)) && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <OriginBadge origin={currentOrder.origin} code={currentOrder.qrCode} className="ring-1 ring-white" />
+                  {isDelivery && <CobroBadge cobro={currentOrder.cobro} />}
+                </div>
+              )}
+              {currentOrder.customerName && (
+                <p className="flex items-start gap-1.5 text-base font-bold text-white min-w-0">
+                  <User size={16} className="mt-1 flex-shrink-0" />
+                  <span className="min-w-0 break-words">{currentOrder.customerName}</span>
+                </p>
+              )}
+              {customerPhone && (
+                <p className="flex items-center gap-1.5 text-base font-semibold text-white tabular-nums">
+                  <Phone size={16} className="flex-shrink-0" />
+                  {customerPhone}
+                </p>
+              )}
+              {isDelivery && deliveryAddress && (
+                <p className="flex items-start gap-1.5 text-base font-semibold text-white min-w-0">
+                  <MapPin size={16} className="mt-1 flex-shrink-0" />
+                  <span className="min-w-0 break-words">{deliveryAddress}{customerCity ? `, ${customerCity}` : ''}</span>
+                </p>
+              )}
+            </div>
           </div>
 
           {/* ════ BODY ════ */}

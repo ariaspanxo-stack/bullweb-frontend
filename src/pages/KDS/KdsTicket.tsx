@@ -92,7 +92,7 @@ function KdsTicketBase({ order, mode, thresholds, leaving, busy, onItem, onAllRe
             <Timer from={readyFrom} className={`font-black leading-none text-[1.75em] tabular-nums ${mode === 'listos' ? 'text-green-300' : 'text-white'}`} />
           )}
         </div>
-        <div className="mt-[0.4em] flex items-center justify-between gap-[0.5em]">
+        <div className="mt-[0.4em] flex flex-wrap items-center justify-between gap-[0.5em]">
           <div className="flex items-center gap-[0.4em] min-w-0">
             <span className={`shrink-0 border rounded-full px-[0.6em] py-[0.1em] text-[0.85em] font-bold ${CHANNEL_CHIP[ch]}`} data-testid="kds-canal">
               {channelLabel(order)}

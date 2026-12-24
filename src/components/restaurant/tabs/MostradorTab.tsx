@@ -9,6 +9,8 @@ import { OrderCardCompact } from '../shared/OrderCardCompact';
 import { DeliveryOrderModal } from '../shared/DeliveryOrderModal';
 import type { Sale } from '../../../types/restaurant.types';
 import { STATUS_STYLES } from '../shared/orderStatusStyles';
+import { OriginFilterBar } from '../../orders/OriginBadge'; // LOTE-ORIGEN
+import { matchesOrigin, type OriginFilter } from '../../../lib/orderOrigin';
 
 type StatusFilter = 'ALL' | 'PENDING' | 'PREPARING' | 'READY';
 
@@ -32,17 +34,19 @@ export function MostradorTab() {
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
   const [selectedOrder, setSelectedOrder] = useState<Sale | null>(null);
+  const [originFilter, setOriginFilter] = useState<OriginFilter>('ALL'); // LOTE-ORIGEN
+  const byOrigin = mostradorOrders.filter((o) => matchesOrigin(o.origin, originFilter));
 
   const activeCount = mostradorOrders.length;
 
   // Contadores por estado para los tabs
-  const countByStatus = (s: string) => mostradorOrders.filter((o) => o.status === s).length;
+  const countByStatus = (s: string) => byOrigin.filter((o) => o.status === s).length;
 
   // Filtrado
   const filtered: Sale[] =
     statusFilter === 'ALL'
-      ? mostradorOrders
-      : mostradorOrders.filter((o) => o.status === statusFilter);
+      ? byOrigin
+      : byOrigin.filter((o) => o.status === statusFilter);
 
   return (
     <div>
@@ -79,11 +83,14 @@ export function MostradorTab() {
         </button>
       </div>
 
+      {/* LOTE-ORIGEN: filtro por origen */}
+      {activeCount > 0 && <OriginFilterBar value={originFilter} onChange={setOriginFilter} origins={mostradorOrders.map((o) => o.origin)} className="mb-2" />}
+
       {/* ── Tabs de estado ── */}
       {activeCount > 0 && (
         <div className="flex gap-2 mb-4 flex-wrap">
           {STATUS_TABS.map((tab) => {
-            const count = tab.key === 'ALL' ? activeCount : countByStatus(tab.key);
+            const count = tab.key === 'ALL' ? byOrigin.length : countByStatus(tab.key);
             const isActive = statusFilter === tab.key;
             return (
               <button
@@ -132,9 +139,9 @@ export function MostradorTab() {
       ) : filtered.length === 0 ? (
         /* Empty de filtro */
         <div className="flex flex-col items-center py-12 text-gray-400">
-          <p className="text-sm font-medium">Sin órdenes con estado "{STATUS_TABS.find(t => t.key === statusFilter)?.label}"</p>
+          <p className="text-sm font-medium">{byOrigin.length === 0 ? 'Sin órdenes de este origen' : `Sin órdenes con estado "${STATUS_TABS.find(t => t.key === statusFilter)?.label}"`}</p>
           <button
-            onClick={() => setStatusFilter('ALL')}
+            onClick={() => { setStatusFilter('ALL'); setOriginFilter('ALL'); }}
             className="min-h-[44px] mt-2 text-xs text-slate-500 hover:underline"
           >
             Ver todas

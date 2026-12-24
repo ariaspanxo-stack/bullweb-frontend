@@ -6,6 +6,8 @@ import { CheckCircle } from 'lucide-react';
 import { isToday as isTodayFns, isYesterday, formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { formatCurrency } from '@/lib/utils';
+import { OriginBadge, CobroBadge, OriginFilterBar } from './OriginBadge'; // LOTE-ORIGEN
+import { matchesOrigin, originOf, type Cobro, type OriginFilter } from '@/lib/orderOrigin';
 
 interface ActiveOrder {
   id: string;
@@ -15,6 +17,10 @@ interface ActiveOrder {
   createdAt: string;
   total: number;
   customerName?: string;
+  source?: string | null; // LOTE-ORIGEN
+  platform?: string | null;
+  qrCode?: string | null;
+  cobro?: Cobro | null;
   tables?: { number: string };
   table?: { number: string };
   customers?: { name: string; phone?: string };
@@ -141,6 +147,10 @@ function ActiveOrderCard({ order, lateThresholdMinutes = 20 }: { order: ActiveOr
         {waiterName && (
           <div className="text-xs text-gray-500 mt-0.5">{waiterName}</div>
         )}
+        <div className="mt-1.5 flex flex-wrap items-center gap-2 empty:hidden">
+          <OriginBadge origin={originOf(order)} code={order.qrCode} />
+          <CobroBadge cobro={order.cobro} />
+        </div>
       </div>
 
       {/* Estado + tiempo transcurrido */}
@@ -263,6 +273,8 @@ export default function ActiveOrdersView({ lateThresholdMinutes = 20 }: { lateTh
     refetchInterval: 5_000,
   });
 
+  const [originFilter, setOriginFilter] = useState<OriginFilter>('ALL'); // LOTE-ORIGEN
+
   const todayOrders = useMemo(
     () => (allOrders as ActiveOrder[]).filter(o => isToday(o.createdAt)),
     [allOrders]
@@ -285,7 +297,8 @@ export default function ActiveOrdersView({ lateThresholdMinutes = 20 }: { lateTh
     return Math.round(active.reduce((acc, o) => acc + elapsedMins(o.createdAt), 0) / active.length);
   }, [todayOrders]);
 
-  const gridOrders = todayOrders.filter(o => ['PENDING', 'PREPARING'].includes(o.status));
+  const activeGrid = todayOrders.filter(o => ['PENDING', 'PREPARING'].includes(o.status));
+  const gridOrders = activeGrid.filter(o => matchesOrigin(originOf(o), originFilter));
 
   if (isLoading) return <Skeleton />;
 
@@ -307,7 +320,11 @@ export default function ActiveOrdersView({ lateThresholdMinutes = 20 }: { lateTh
         <KpiCard icon="⏱" value={`${avgMins} min`} label="Tiempo Prom." color="bg-slate-50 text-slate-700" />
       </div>
 
-      {gridOrders.length === 0 ? (
+      <OriginFilterBar value={originFilter} onChange={setOriginFilter} origins={activeGrid.map(originOf)} />
+
+      {gridOrders.length === 0 && activeGrid.length > 0 ? (
+        <p className="py-12 text-center text-sm font-medium text-gray-500">Sin pedidos activos de este origen</p>
+      ) : gridOrders.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 text-gray-400">
           <CheckCircle className="w-16 h-16 mb-4 text-slate-500" />
           <p className="text-lg font-medium">No hay pedidos activos</p>

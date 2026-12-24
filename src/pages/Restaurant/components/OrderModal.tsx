@@ -34,6 +34,8 @@ import { useRemovalReason } from '../../../hooks/useRemovalReason';
 import { useConfirmVoidOrder, leavesOrderEmpty } from '../../../components/restaurant/shared/ConfirmVoidOrderModal';
 import { formatCurrency } from '../../../lib/utils';
 import { OrderTicket } from '../../../components/restaurant/shared/OrderTicket';
+import { OriginBadge } from '../../../components/orders/OriginBadge'; // LOTE-ORIGEN
+import type { OrderOrigin } from '../../../lib/orderOrigin';
 import { ItemPrepList, ItemsProgress } from '../../../components/restaurant/shared/ItemPrepList'; // TAREA 280
 import { ReprintModal } from '../../../components/print/ReprintModal'; // HOTFIX 302
 import { colorForCategory, emojiForCategory, categoryLabel } from '../../../lib/categoryHelpers';
@@ -231,10 +233,15 @@ export const OrderModal = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [existingOrderId, isBasico, existingItems.length]);
 
+  // LOTE-ORIGEN: origen y datos del cliente cuando el pedido de la mesa vino de la carta
+  const [origen, setOrigen] = useState<{ origin?: OrderOrigin; code?: string | null; name?: string; phone?: string } | null>(null);
+
   // Cargar datos de orden existente
   useEffect(() => {
+    setOrigen(null);
     if (existingOrderId) {
       restaurantService.getSaleById(existingOrderId).then(sale => {
+        if (sale) setOrigen({ origin: sale.origin, code: sale.qrCode, name: sale.customerName, phone: sale.customerPhone });
         if (sale?.customerName) setClientName(sale.customerName);
         if (sale?.customerId)   setSelectedCustomerId(sale.customerId);
         if (sale?.customerPhone) setClientPhone(sale.customerPhone);
@@ -479,6 +486,13 @@ export const OrderModal = ({
                   )}
                   {existingOrderId && <span className="text-xs text-orange-200">· Orden activa</span>}
                 </div>
+                {origen?.origin && origen.origin !== 'MANUAL' && (
+                  <div className="my-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-white" data-testid="mesa-origen">
+                    <OriginBadge origin={origen.origin} code={origen.code} className="ring-1 ring-white" />
+                    {origen.name && <span className="min-w-0 break-words">{origen.name}</span>}
+                    {origen.phone && <span className="tabular-nums">{origen.phone}</span>}
+                  </div>
+                )}
                 <div className="flex items-center gap-2 text-xs text-orange-100">
                   <span className="flex items-center gap-1 relative">
                     <Users size={11} />

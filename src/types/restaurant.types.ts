@@ -42,6 +42,7 @@ export interface Table {
   activeOrderCreatedAt?: string | Date | null;   // createdAt de la orden activa
   preparingItemsCount?: number;                  // ítems en preparación
   readyItemsCount?: number;                      // TAREA 280: ítems listos de la orden activa
+  activeOrderOrigin?: import('@/lib/orderOrigin').OrderOrigin; // LOTE-ORIGEN
   activeItemsCount?: number;                     // TAREA 280: ítems no anulados de la orden activa
 }
 

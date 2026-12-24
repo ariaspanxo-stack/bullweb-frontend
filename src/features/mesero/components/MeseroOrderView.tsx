@@ -3,6 +3,8 @@
 // tabs en móvil). Reemplaza MeseroOrderPanel + MeseroMenuSheet.
 // ═══════════════════════════════════════════════════════════════
 
+import { OriginBadge } from '@/components/orders/OriginBadge'; // LOTE-ORIGEN
+import { originOf } from '@/lib/orderOrigin';
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom'; // LOTE 323 (Agregar cliente)
 import {
@@ -499,6 +501,10 @@ export function MeseroOrderView({
                 </span>
               )}
             </p>
+            {/* LOTE-ORIGEN */}
+            {activeOrder && originOf(activeOrder) !== 'MANUAL' && (
+              <div className="mt-0.5"><OriginBadge origin={originOf(activeOrder)} code={activeOrder.qrCode} /></div>
+            )}
             {/* LOTE 322 (CLI-03): la app mesero toma pedidos sin ficha. LOTE 323: con el pedido creado, Agregar cliente
                 (telefono + nombre) lo liga al pedido */}
             {(customerLinked ?? activeOrder?.customerId) ? (

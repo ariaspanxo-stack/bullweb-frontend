@@ -4,6 +4,7 @@
 // API: /sales (enterprise endpoints)
 // ═══════════════════════════════════════════════════════════════
 
+import { originOf } from '@/lib/orderOrigin'; // LOTE-ORIGEN
 import api from './api';
 import { withRetry } from '../utils/withRetry';
 import { toApiModifiers } from '../components/restaurant/shared/ModifierGroupsModal'; // HOTFIX 291
@@ -70,6 +71,9 @@ function mapOrder(raw: any): Sale {
     customerAddress: raw.deliveryAddress || raw.customerAddress || undefined,
     customerPhone: raw.customerPhone || undefined,
     deliveryFee: Number(raw.deliveryFee) || 0,
+    origin: originOf(raw), // LOTE-ORIGEN
+    qrCode: raw.qrCode ?? null,
+    cobro: raw.cobro ?? null,
     // HOTFIX 300 (B1-07): estado del reparto y repartidor marcados en /delivery
     delivery: raw.delivery_orders
       ? { status: raw.delivery_orders.status, driverName: raw.delivery_orders.users?.name ?? null }
@@ -136,6 +140,7 @@ class RestaurantService {
           waiterId:            activeOrder?.waiterId ?? t.waiterId ?? undefined,
           currentTotal:        itemsTotal > 0 ? itemsTotal : Number(activeOrder?.total ?? 0),
           activeOrderCreatedAt: activeOrder?.createdAt ?? null,
+          activeOrderOrigin:   activeOrder ? originOf(activeOrder) : undefined, // LOTE-ORIGEN
           preparingItemsCount: preparingCount,
           readyItemsCount:     readyCount,
           activeItemsCount:    activeItems.length,

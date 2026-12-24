@@ -18,6 +18,7 @@ import { STATUS_STYLES, TIME_WARN_MIN, TIME_ALERT_MIN } from './orderStatusStyle
 import { formatSaleNumber } from '../../../utils/formatSaleNumber';
 import { restaurantService } from '../../../services/restaurantService'; // HOTFIX 297
 import { EditCustomerModal } from './EditCustomerModal';
+import { OriginBadge, CobroBadge } from '../../orders/OriginBadge'; // LOTE-ORIGEN
 import { CloseDeliveryOrderModal } from './CloseDeliveryOrderModal'; // HOTFIX 297
 import type { Sale } from '../../../types/restaurant.types';
 import { usePermission } from '../../../hooks/usePermission';
@@ -253,6 +254,13 @@ export function OrderCardCompact({
 
       {/* ── CUERPO ── */}
       <div className="flex flex-col gap-2 min-w-0 flex-1">
+        {/* LOTE-ORIGEN: de donde vino y si hay que cobrarlo al entregar */}
+        {((order.origin && order.origin !== 'MANUAL') || (variant === 'delivery' && order.cobro)) && (
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <OriginBadge origin={order.origin} code={order.qrCode} />
+            {variant === 'delivery' && <CobroBadge cobro={order.cobro} />}
+          </div>
+        )}
         {/* Delivery: dirección y teléfono (sin caja ni etiquetas) */}
         {variant === 'delivery' && deliveryAddress && (
           <div className="flex items-start gap-1.5 min-w-0">

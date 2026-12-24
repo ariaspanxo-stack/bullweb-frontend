@@ -10,6 +10,7 @@ import { Search, LayoutGrid, User, Users, ChefHat, Sparkles } from 'lucide-react
 import { useRestaurant } from '../../../contexts/RestaurantContext';
 import type { Table } from '../../../types/restaurant.types';
 import { useElapsed } from '../shared/helpers';
+import { OriginBadge } from '../../orders/OriginBadge'; // LOTE-ORIGEN
 import { TABLE_STYLES, TABLE_TIME_WARN_MIN, TABLE_TIME_ALERT_MIN } from '../shared/orderStatusStyles';
 
 function formatCLP(value: number) {
@@ -73,6 +74,7 @@ function TableCard({ table, onClick }: { table: Table; onClick: () => void }) {
 
         {isOccupied && (
           <>
+            <OriginBadge origin={table.activeOrderOrigin} className="self-start" />
             {table.waiterName && (
               <span className="flex items-center gap-1.5 text-sm text-slate-700 min-w-0">
                 <User size={14} className="flex-shrink-0" />

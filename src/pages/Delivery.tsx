@@ -1,5 +1,7 @@
 import { createPortal } from 'react-dom';
 import { useState } from 'react';
+import { OriginBadge, CobroBadge, OriginFilterBar } from '@/components/orders/OriginBadge'; // LOTE-ORIGEN
+import { matchesOrigin, originOf, type OriginFilter } from '@/lib/orderOrigin';
 import { formatSaleNumber } from '@/utils/formatSaleNumber';
 import { formatCurrency } from '@/lib/utils';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -190,7 +192,9 @@ export default function Delivery() {
     refetchInterval: 30000,
   });
 
-  const deliveries: DeliveryOrder[] = (deliveryData?.data as DeliveryOrder[]) ?? [];
+  const [originFilter, setOriginFilter] = useState<OriginFilter>('ALL'); // LOTE-ORIGEN
+  const allDeliveries: DeliveryOrder[] = (deliveryData?.data as DeliveryOrder[]) ?? [];
+  const deliveries = allDeliveries.filter((d) => matchesOrigin(originOf(d.orders), originFilter));
 
   // ── Mutations ────────────────────────────────────────────────────────────
   const invalidate = () => {
@@ -311,6 +315,9 @@ export default function Delivery() {
         </button>
       </div>
 
+      {/* LOTE-ORIGEN: filtro por origen */}
+      <OriginFilterBar value={originFilter} onChange={setOriginFilter} origins={allDeliveries.map((d) => originOf(d.orders))} />
+
       {/* Tabla */}
       <div className="bg-white rounded-xl border overflow-hidden">
         {isLoading ? (
@@ -359,7 +366,11 @@ export default function Delivery() {
                         {/* HOTFIX 300 (B1-07): estado de la venta en el POS y origen del pedido */}
                         <div className="text-xs text-gray-500" data-testid="delivery-venta">
                           Venta: {SALE_STATUS_LABELS[d.orders?.status ?? ''] ?? d.orders?.status ?? '—'}
-                          {' · '}{d.orders?.source === 'QR_CARTA' ? 'Carta QR' : 'POS / mesero'}
+                          {originOf(d.orders) === 'MANUAL' ? ' · POS / mesero' : ''}
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 empty:hidden">
+                          <OriginBadge origin={originOf(d.orders)} code={d.orders?.qrCode} />
+                          <CobroBadge cobro={d.orders?.cobro} />
                         </div>
                       </td>
 

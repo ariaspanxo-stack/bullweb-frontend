@@ -28,7 +28,7 @@ export const tableNumberOf = (o: any): string | null => {
 
 export function channelLabel(o: any): string {
   const ch = channelOf(o);
-  if (ch === 'qr') return 'Carta QR';
+  if (ch === 'qr') return o?.qrCode ? `${o.qrCode} · Carta QR` : 'Carta QR'; // LOTE-ORIGEN
   if (ch === 'delivery') return 'Delivery';
   if (ch === 'mesa') return tableNumberOf(o) ? `Mesa ${tableNumberOf(o)}` : 'Mesa';
   return 'Mostrador';

@@ -27,6 +27,9 @@ export interface DeliveryOrder {
     status: string;
     deliveryFee: number | null;
     source?: string | null; // HOTFIX 300: QR_CARTA = carta QR; null = POS o app mesero
+    platform?: string | null; // LOTE-ORIGEN
+    qrCode?: string | null;
+    cobro?: import('@/lib/orderOrigin').Cobro | null;
   } | null;
 }
 

@@ -1,6 +1,6 @@
 // F28 (LOTE-ORIGEN, solo bullweb_test): origen del pedido. Dos repartos y un retiro de la carta QR (uno ya pagado en linea), uno manual y uno de Rappi:
 // etiqueta morada con su codigo, PAGADO o COBRAR con el medio, filtro por origen, KDS, detalle con los datos del cliente, /orders, /delivery,
-// mesa y app mesero. A 390 px nada se desborda.
+// mesa y app mesero. A 390 px nada se desborda. LOTE-ORIGEN-B: transferencia sin pago = VERIFICAR TRANSFERENCIA y la parte nueva de un pedido dividido.
 import { test, expect, shot, goto, loginPanel, api, creds, esperarCupoGuarda, pausaApi } from '../lib/base';
 import type { Page } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
@@ -35,16 +35,18 @@ test('F28 origen: etiqueta, cobro, filtro, detalle, KDS, mesa y mesero', async (
     const menu = await (await page.request.get(`/api/public/menu?slug=${SANDBOX_SLUG}`)).json();
     const prod = menu.data.categories.flatMap((x: any) => x.products ?? []).find((p: any) => p.available && p.showInQr !== false && Number(p.price) > 1500 && !(p.trackStock && Number(p.stock) <= 5) && !(p.modifierGroups ?? []).some((g: any) => g.required || Number(g.minSelect ?? 0) > 0));
     let nt = 10; const tel = () => `+56 9 9028 00${nt++}`; // un telefono por pedido: /orders titula con el cliente de ese telefono
-    const carta = async (nom: string, orderType: string) => {
+    const carta = async (nom: string, orderType: string, pago = 'efectivo', quantity = 1) => {
       await pausaApi();
-      const r = await page.request.post('/api/public/orders', { data: { tenantSlug: SANDBOX_SLUG, orderType, customerName: nom, customerPhone: tel(), customerAddress: orderType === 'delivery' ? 'Avenida Libertador Bernardo O Higgins 1234, departamento 1203' : undefined, paymentMethod: 'efectivo', items: [{ productId: prod.id, name: prod.name, price: Number(prod.price), quantity: 1 }] } });
+      const r = await page.request.post('/api/public/orders', { data: { tenantSlug: SANDBOX_SLUG, orderType, customerName: nom, customerPhone: tel(), customerAddress: orderType === 'delivery' ? 'Avenida Libertador Bernardo O Higgins 1234, departamento 1203' : undefined, paymentMethod: pago, items: [{ productId: prod.id, name: prod.name, price: Number(prod.price), quantity }] } });
       expect(r.status(), (await r.text()).slice(0, 200)).toBeLessThan(300);
       const qr = psql(`SELECT id FROM qr_pending_orders WHERE "tenantId" = '${TA}' AND customer_name = '${nom}'`);
       const a = await api(page, 'POST', `/qr-orders/${qr}/accept`, token, { estimatedMinutes: 20 }); expect(a.status, a.text.slice(0, 200)).toBeLessThan(300);
       const id = psql(`SELECT "orderId" FROM qr_pending_orders WHERE id = '${qr}'`); return { id, cod: `QR-${qr.split('-')[0].toUpperCase()}`, total: Number(psql(`SELECT round(total) FROM orders WHERE id = '${id}'`)) };
     };
     const manual = async (body: any) => { const r = await api(page, 'POST', '/pos/orders', token, { customerPhone: tel(), items: [{ productId: prod.id, quantity: 1 }], ...body }); expect(r.status, r.text.slice(0, 200)).toBeLessThan(300); return r.data.id as string; };
-    const A = await carta(n('A'), 'delivery'), B = await carta(n('B'), 'delivery'), C = await carta(n('C'), 'mostrador');
+    const A = await carta(n('A'), 'delivery'), B = await carta(n('B'), 'delivery'), C = await carta(n('C'), 'mostrador', 'efectivo', 2), D = await carta(n('D'), 'delivery', 'transferencia');
+    const div = await api(page, 'POST', `/pos/orders/${C.id}/split`, token, { items: [{ itemId: psql(`SELECT id FROM order_items WHERE "orderId" = '${C.id}' LIMIT 1`), quantity: 1 }] }); expect(div.status, div.text.slice(0, 200)).toBeLessThan(300); const C2 = div.data.newOrder.id as string;
+    psql(`UPDATE orders SET "customerName" = '${n('P')}' WHERE id = '${C2}'`); // nombre propio para ubicar la tarjeta de la parte nueva
     // B pagado en linea: igual que Mercado Pago, el pago queda asentado y el pedido sigue abierto
     psql(`INSERT INTO payments (id, "orderId", amount, "paymentMethodId", status, "isTip", "createdAt", "updatedAt") SELECT gen_random_uuid()::text, '${B.id}', ${B.total}, id, 'COMPLETED', false, now(), now() FROM payment_methods WHERE "tenantId" = '${TA}' AND name = 'Mercado Pago' LIMIT 1; UPDATE orders SET "paymentMethodId" = (SELECT id::uuid FROM payment_methods WHERE "tenantId" = '${TA}' AND name = 'Mercado Pago' LIMIT 1) WHERE id = '${B.id}'`);
     await manual({ type: 'DELIVERY', customerName: n('M'), deliveryAddress: 'Calle Manual 12' });
@@ -54,7 +56,8 @@ test('F28 origen: etiqueta, cobro, filtro, detalle, KDS, mesa y mesero', async (
 
     const tarjeta = (x: string) => page.locator('div.border-l-4').filter({ hasText: new RegExp(n(x), 'i') }).last();
     const filtro = page.getByTestId('filtro-origen'); const boton = (t: string) => filtro.getByRole('button', { name: new RegExp(`^${t}`) });
-    const abrirTab = async (t: string) => { await goto(page, '/restaurant'); await page.getByRole('button', { name: t }).first().click(); await expect(filtro).toBeVisible({ timeout: 75000 }); };
+    // clic con 75 s: al llegar a su tope por minuto, la guarda de la suite retiene /api hasta 61 s y la pantalla no termina de cargar
+    const abrirTab = async (t: string) => { await goto(page, '/restaurant'); await page.getByRole('button', { name: t }).first().click({ timeout: 75000 }); await expect(filtro).toBeVisible({ timeout: 75000 }); };
     const revisarDelivery = async () => {
       await expect(tarjeta('A').getByTestId('origen-badge')).toHaveText(`📱 Carta QR· ${A.cod}`, { timeout: 75000 });
       await expect(tarjeta('A').getByTestId('origen-badge')).toHaveCSS('background-color', MORADO);
@@ -63,6 +66,7 @@ test('F28 origen: etiqueta, cobro, filtro, detalle, KDS, mesa y mesero', async (
       expect(Number(await tarjeta('A').getByTestId('cobro-badge').locator('strong').evaluate((e) => getComputedStyle(e).fontWeight))).toBeGreaterThanOrEqual(700);
       await expect(tarjeta('B').getByTestId('cobro-badge')).toHaveText(/PAGADO.*Mercado Pago/);
       await expect(tarjeta('B').getByTestId('cobro-badge')).not.toContainText('COBRAR');
+      const vt = tarjeta('D').getByTestId('cobro-badge'); await expect(vt).toHaveText(new RegExp(`^VERIFICAR TRANSFERENCIA \\$\\s?${clp(D.total).replace('.', '\\.')}$`)); await expect(vt).not.toContainText('COBRAR'); await expect(tarjeta('D').getByTestId('origen-badge')).toContainText(D.cod);
       await expect(tarjeta('M')).toBeVisible(); await expect(tarjeta('M').getByTestId('origen-badge')).toHaveCount(0); await expect(tarjeta('M').getByTestId('cobro-badge')).toContainText('COBRAR');
       await expect(tarjeta('R').getByTestId('origen-badge')).toHaveText('Rappi'); await expect(tarjeta('R').getByTestId('cobro-badge')).toHaveCount(0);
     };
@@ -70,10 +74,10 @@ test('F28 origen: etiqueta, cobro, filtro, detalle, KDS, mesa y mesero', async (
     await test.step('POS Delivery: etiqueta, cobro y filtro', async () => {
       await abrirTab('Delivery'); await revisarDelivery();
       await tarjeta('A').scrollIntoViewIfNeeded(); await shot(page, F, '01_delivery_pc');
-      const debe: Record<string, string> = { 'Carta QR': 'AB', Manuales: 'M', Apps: 'R', Todos: 'ABMR' };
+      const debe: Record<string, string> = { 'Carta QR': 'ABD', Manuales: 'M', Apps: 'R', Todos: 'ABDMR' };
       for (const [b, v] of Object.entries(debe)) {
         await boton(b).click(); await expect(boton(b)).toHaveAttribute('aria-pressed', 'true');
-        for (const x of 'ABMR') await expect(tarjeta(x), `${b}: ${x}`).toHaveCount(v.includes(x) ? 1 : 0);
+        for (const x of 'ABDMR') await expect(tarjeta(x), `${b}: ${x}`).toHaveCount(v.includes(x) ? 1 : 0);
         if (b === 'Carta QR') await shot(page, F, '02_filtro_carta_qr');
       }
       for (const b of await filtro.getByRole('button').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -85,12 +89,16 @@ test('F28 origen: etiqueta, cobro, filtro, detalle, KDS, mesa y mesero', async (
       for (const p of await d.locator('p').all()) expect(parseFloat(await p.evaluate((e) => getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(16);
       await shot(page, F, '03_detalle_pc');
     });
+    await test.step('detalle con transferencia: verificar, no cobrar', async () => {
+      await esperarCupoGuarda('detalle transferencia'); await abrirTab('Delivery'); await tarjeta('D').getByText(new RegExp(n('D'), 'i')).first().click(); const c = page.getByTestId('detalle-cliente').getByTestId('cobro-badge');
+      await expect(c).toContainText('VERIFICAR TRANSFERENCIA', { timeout: 30000 }); await expect(c).not.toContainText('COBRAR'); await shot(page, F, '15_detalle_transferencia');
+    });
     await test.step('POS Mostrador: retiro de la carta con etiqueta y sin cobro de reparto', async () => {
-      await abrirTab('Mostrador'); await expect(tarjeta('C').getByTestId('origen-badge')).toContainText(C.cod, { timeout: 75000 }); await expect(tarjeta('C').getByTestId('cobro-badge')).toHaveCount(0); await tarjeta('C').scrollIntoViewIfNeeded(); await shot(page, F, '04_mostrador_pc');
+      await esperarCupoGuarda('mostrador'); await abrirTab('Mostrador'); await expect(tarjeta('C').getByTestId('origen-badge')).toContainText(C.cod, { timeout: 75000 }); await expect(tarjeta('C').getByTestId('cobro-badge')).toHaveCount(0); await expect(tarjeta('P').getByTestId('origen-badge')).toHaveText(`📱 Carta QR· ${C.cod}`); await tarjeta('P').scrollIntoViewIfNeeded(); await shot(page, F, '04_mostrador_pc');
     });
     await test.step('mesa con pedido de la carta', async () => {
-      await goto(page, '/restaurant'); await page.getByRole('button', { name: 'Mesas' }).first().click();
-      const sec = page.getByRole('button', { name: mesa[2], exact: true }); await page.getByPlaceholder('Buscar mesa por número...').waitFor(); if (mesa[2] && await sec.isVisible().catch(() => false)) await sec.click();
+      await esperarCupoGuarda('mesa'); await goto(page, '/restaurant'); await page.getByRole('button', { name: 'Mesas' }).first().click({ timeout: 75000 });
+      const sec = page.getByRole('button', { name: mesa[2], exact: true }); await page.getByPlaceholder('Buscar mesa por número...').waitFor({ timeout: 75000 }); if (mesa[2] && await sec.isVisible().catch(() => false)) await sec.click();
       await page.getByPlaceholder('Buscar mesa por número...').fill(mesa[1]);
       const m = page.getByRole('button').filter({ has: page.getByTestId('origen-badge') }).filter({ hasText: new RegExp(`^\\s*${mesa[1]}(?!\\d)`) }).first(); await expect(m).toBeVisible({ timeout: 60000 }); await shot(page, F, '05_mesa_pc');
       await m.click(); await expect(page.getByTestId('mesa-origen')).toContainText('Carta QR', { timeout: 30000 }); await expect(page.getByTestId('mesa-origen')).toContainText(new RegExp(n('T'), 'i')); await shot(page, F, '06_mesa_detalle');
@@ -104,12 +112,12 @@ test('F28 origen: etiqueta, cobro, filtro, detalle, KDS, mesa y mesero', async (
     });
     await test.step('KDS: codigo y canal en el encabezado', async () => {
       await page.setViewportSize({ width: 1920, height: 1080 }); await goto(page, '/kds'); const k = (id: string) => page.locator(`[data-testid="kds-ticket"][data-order-id="${id}"]`);
-      await expect(k(A.id).getByTestId('kds-canal')).toHaveText(`${A.cod} · Carta QR`, { timeout: 75000 }); await expect(k(C.id).getByTestId('kds-canal')).toHaveText(`${C.cod} · Carta QR`); await expect(k(R).getByTestId('kds-canal')).not.toContainText('QR');
+      await expect(k(A.id).getByTestId('kds-canal')).toHaveText(`${A.cod} · Carta QR`, { timeout: 75000 }); await expect(k(C.id).getByTestId('kds-canal')).toHaveText(`${C.cod} · Carta QR`); await expect(k(C2).getByTestId('kds-canal')).toHaveText(`${C.cod} · Carta QR`); await expect(k(R).getByTestId('kds-canal')).not.toContainText('QR');
       const caja = (await k(A.id).boundingBox())!, chip = (await k(A.id).getByTestId('kds-canal').boundingBox())!; expect(chip.x + chip.width).toBeLessThanOrEqual(caja.x + caja.width + 1); await k(A.id).scrollIntoViewIfNeeded(); await shot(page, F, '09_kds_1920');
     });
     await test.step('390 px: lista, filtro y detalle sin desborde', async () => {
       await esperarCupoGuarda('390'); await page.setViewportSize({ width: 390, height: 844 }); await abrirTab('Delivery'); await revisarDelivery();
-      let d = await desborde(page); expect(d, 'lista a 390 px').toEqual({ doc: Math.min(d.doc, 0), malos: [] }); await tarjeta('A').scrollIntoViewIfNeeded(); await shot(page, F, '10_delivery_390');
+      let d = await desborde(page); expect(d, 'lista a 390 px').toEqual({ doc: Math.min(d.doc, 0), malos: [] }); await tarjeta('A').scrollIntoViewIfNeeded(); await shot(page, F, '10_delivery_390'); await tarjeta('D').scrollIntoViewIfNeeded(); await shot(page, F, '16_transferencia_390');
       await tarjeta('A').getByText(new RegExp(n('A'), 'i')).first().click(); await expect(page.getByTestId('detalle-cliente')).toContainText('departamento 1203', { timeout: 30000 }); d = await desborde(page); expect(d, 'detalle a 390 px').toEqual({ doc: Math.min(d.doc, 0), malos: [] }); await shot(page, F, '11_detalle_390');
       await esperarCupoGuarda('orders 390'); await goto(page, '/orders'); await expect(filtro).toBeVisible({ timeout: 75000 }); await expect(page.getByTestId('origen-badge').first()).toBeVisible(); d = await desborde(page); expect(d, '/orders a 390 px').toEqual({ doc: Math.min(d.doc, 0), malos: [] }); await shot(page, F, '12_orders_390');
     });

@@ -3,7 +3,7 @@ export type OrderOrigin = 'MANUAL' | 'QR' | 'UBER' | 'RAPPI' | 'PEDIDOSYA' | 'JU
 export type OriginFilter = 'ALL' | 'QR' | 'MANUAL' | 'APPS';
 
 /** Cobro del reparto calculado por el servidor. null = no se afirma nada (apps, anulados). */
-export interface Cobro { paid: boolean; due: number; method: string | null }
+export interface Cobro { paid: boolean; due: number; method: string | null; transfer?: boolean } // transfer (LOTE-ORIGEN-B): por verificar, no por cobrar
 
 const APPS: Record<string, OrderOrigin> = { ubereats: 'UBER', rappi: 'RAPPI', pedidosya: 'PEDIDOSYA', justeat: 'JUSTEAT' };
 

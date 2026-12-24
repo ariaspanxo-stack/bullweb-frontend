@@ -19,10 +19,11 @@ export function OriginBadge({ origin, code, className = '' }: { origin?: OrderOr
   );
 }
 
-/** PAGADO o COBRAR $X con el medio que eligio el cliente. */
+/** PAGADO o COBRAR $X con el medio que eligio el cliente. LOTE-ORIGEN-B: transferencia sin pago registrado = VERIFICAR TRANSFERENCIA $X. */
 export function CobroBadge({ cobro, className = '' }: { cobro?: Cobro | null; className?: string }) {
   if (!cobro) return null;
-  const medio = cobro.method ? cobro.method.charAt(0).toUpperCase() + cobro.method.slice(1) : null;
+  const verificar = !cobro.paid && cobro.transfer === true;
+  const medio = cobro.method && !verificar ? cobro.method.charAt(0).toUpperCase() + cobro.method.slice(1) : null;
   return (
     <span
       data-testid="cobro-badge"
@@ -30,7 +31,7 @@ export function CobroBadge({ cobro, className = '' }: { cobro?: Cobro | null; cl
       className={`inline-flex max-w-full flex-wrap items-center gap-x-1.5 rounded-md border px-2 py-1 text-sm text-slate-900 ${cobro.paid ? 'border-slate-300 bg-slate-100' : 'border-orange-300 bg-orange-50'} ${className}`}
     >
       {cobro.paid && <CheckCircle size={14} className="flex-shrink-0" aria-hidden />}
-      <strong className="font-bold tabular-nums">{cobro.paid ? 'PAGADO' : `COBRAR ${formatCurrency(cobro.due)}`}</strong>
+      <strong className="font-bold tabular-nums">{cobro.paid ? 'PAGADO' : `${verificar ? 'VERIFICAR TRANSFERENCIA' : 'COBRAR'} ${formatCurrency(cobro.due)}`}</strong>
       {medio && <span className="min-w-0 break-words font-medium text-slate-700">{medio}</span>}
     </span>
   );

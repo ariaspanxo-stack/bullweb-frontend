@@ -107,6 +107,8 @@ if [ "$MODE" = "up" ]; then
   if [ -f src/modules/email-status/email-status.ts ]; then q -f "$D/_rsd_migracion.sql" > /dev/null; echo "rc_migracion_rsd=$?"; fi
   # LOTE-PLANES: STARTER y TODO pasan a FULL (down los devuelve a su nombre exacto)
   if [ -f src/shared/plans/plan-code.ts ]; then q -f "$D/_planes_enum.sql" 2>/dev/null; q -f "$D/_planes_migracion.sql"; echo "rc_migracion_planes=$?"; fi
+  # LOTE-GEMINI-USO: tabla nueva gemini_usage (down la borra)
+  if [ -f src/lib/gemini-usage.ts ]; then q -f "$D/_guso_migracion.sql" > /dev/null; echo "rc_migracion_guso=$?"; fi
   : > "$LOG"
   # El backend lo arranca run.mjs: lanzado desde este bash moria sin traza a mitad de la corrida.
   exit 0
@@ -120,6 +122,7 @@ if [ "$MODE" = "down" ]; then
   if [ "$(q -c "SELECT count(*) FROM information_schema.tables WHERE table_name = '_bkplanes'")" != "0" ]; then q -f "$D/_planes_rollback.sql"; echo "rc_rollback_planes=$?"; fi # LOTE-PLANES
   if [ "$(q -c "SELECT count(*) FROM admin_permissions WHERE module = 'cash' AND action = 'view_expected'")" != "0" ]; then q -f "$D/_cajp_rollback.sql"; echo "rc_rollback_cajp=$?"; fi # LOTE-CAJERO-PERM
   q -f "$D/_rsd_rollback.sql" > /dev/null 2>&1; echo "rc_rollback_rsd=$?" # LOTE-RESEND-DOC: idempotente
+  q -f "$D/_guso_rollback.sql" > /dev/null 2>&1; echo "rc_rollback_guso=$?" # LOTE-GEMINI-USO: idempotente
   if [ "$(q -c "SELECT count(*) FROM information_schema.tables WHERE table_name = '_bkpost_print_jobs'")" != "0" ]; then # LOTE-POST-CADENA
     q -c "BEGIN; SET LOCAL session_replication_role = replica; UPDATE print_jobs j SET status = b.status, error_msg = b.error_msg, sent_at = b.sent_at, updated_at = b.updated_at FROM _bkpost_print_jobs b WHERE b.id = j.id AND j.status = 'expired'; COMMIT; DROP TABLE _bkpost_print_jobs"
     q -f "$D/_post_rollback.sql" > /dev/null; echo "rc_rollback_post=$?"

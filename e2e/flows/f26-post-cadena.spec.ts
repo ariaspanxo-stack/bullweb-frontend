@@ -336,3 +336,20 @@ test('F26 superadmin Correos: contadores por tipo, rebotes y aviso cuando falta 
   data = { ready: false, webhook: false, lastEventAt: null, kinds: [], problems: [] }; await page.reload();
   await expect(page.getByText('Los avisos de Resend no están configurados')).toBeVisible({ timeout: 70000 }); await expect(page.getByText('Sin rebotes en 30 días')).toBeVisible();
 });
+
+// LOTE-GEMINI-USO: pagina Gasto Gemini del superadmin. Los datos del servidor los cubre la bateria (_guso_test_local.js); aqui, que la pantalla sume y agrupe.
+test('F26 superadmin Gasto Gemini: por credencial, funcion y local, y vacio', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  await page.addInitScript((t) => localStorage.setItem('superadmin_token', t), `${b64({ alg: 'none' })}.${b64({ exp: Math.floor(Date.now() / 1000) + 3600 })}.x`);
+  const f = (credential: string, feature: string, tenantId: string | null, tenantName: string | null, calls: number, failed: number, images: number, costUsd: number) => ({ credential, feature, tenantId, tenantName, calls, failed, promptTokens: calls * 1000, outputTokens: calls * 100, images, costUsd });
+  let data: any = { ready: true, since: '2026-12-25T03:00:00.000Z', usdClp: 950, rows: [f('GEMINI_API_KEY #a1b2c3', 'fotos', 't1', 'Local Uno', 30, 0, 30, 2), f('GEMINI_API_KEY #a1b2c3', 'copiloto', 't2', 'Local Dos', 1200, 3, 0, 1.5), f('GEMINI_API_KEY #d4e5f6', 'importar_carta', null, null, 2, 1, 0, 0.5)] };
+  await page.route('**/api/superadmin/**', (r) => r.fulfill({ json: { success: true, data: r.request().url().includes('/gemini-usage') ? data : {} } }));
+  await page.goto('/superadmin/gemini'); await expect(page.getByRole('heading', { name: 'Gasto Gemini', exact: true })).toBeVisible({ timeout: 70000 });
+  await expect(page.getByText('US$ 4,00', { exact: true })).toBeVisible(); await expect(page.getByText('Aprox. $3.800 CLP')).toBeVisible(); await expect(page.getByText(/Registro desde el/)).toBeVisible();
+  const fila = (t: string, x: string) => page.getByTestId(t).getByRole('row').filter({ hasText: x });
+  await expect(fila('gemini-credencial', '#a1b2c3')).toContainText(/US\$ 3,50\s*88 %\s*1\.230\s*3\s*1\.353\.000\s*30/); await expect(fila('gemini-credencial', '#d4e5f6')).toContainText('US$ 0,50');
+  await expect(fila('gemini-funcion', 'Fotos')).toContainText('US$ 2,00'); await expect(fila('gemini-funcion', 'Copiloto')).toContainText('US$ 1,50'); await expect(fila('gemini-funcion', 'Importar carta')).toContainText('US$ 0,50');
+  await expect(fila('gemini-local', 'Local Uno')).toContainText('US$ 2,00'); await expect(fila('gemini-local', 'Sin local (Superadmin)')).toContainText('US$ 0,50'); await shot(page, F, '21_superadmin_gemini');
+  data = { ready: true, since: null, usdClp: 950, rows: [] }; await page.reload(); await expect(page.getByText('Aún no hay llamadas registradas')).toBeVisible({ timeout: 70000 });
+});

@@ -1474,9 +1474,10 @@ export const adminService = {
     return data;
   },
   // ── HOTFIX 268: importar carta (solo SuperAdmin) ──────────────────────────
-  async menuImportParse(files: File[]): Promise<MenuImportParseResult> {
+  async menuImportParse(files: File[], tenantId?: string): Promise<MenuImportParseResult> {
     const fd = new FormData();
     files.forEach(f => fd.append('files', f));
+    if (tenantId) fd.append('tenantId', tenantId); // LOTE-GEMINI-USO: local elegido por el SuperAdmin, para el registro de gasto
     // LOTE 340-C: 180 s (el backend corta Gemini a los 150 s y nginx esta ruta a los 180 s)
     const { data } = await api.postForm<MenuImportParseResult>('/admin/menu-import/parse', fd, 180_000);
     return data;

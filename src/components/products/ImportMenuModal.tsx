@@ -77,7 +77,7 @@ export const ImportMenuModal: React.FC<Props> = ({ isOpen, onClose, onImported }
     if (!files.length) return;
     setBusy('parse'); setResult(null);
     try {
-      const r = await adminService.menuImportParse(files);
+      const r = await adminService.menuImportParse(files, isSuperAdmin ? tenantId : undefined);
       setFuente(r.fuente);
       setCosto(r.costo?.costUsd ?? null);
       setCupo(r.cupo ?? null);

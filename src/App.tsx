@@ -108,6 +108,7 @@ const SuperAdminConfig      = lazy(() => import('@/pages/superadmin/SuperAdminCo
 const SuperAdminPlans       = lazy(() => import('@/pages/superadmin/SuperAdminPlans'));
 const SuperAdminActivity    = lazy(() => import('@/pages/superadmin/SuperAdminActivity'));
 const SuperAdminEmails      = lazy(() => import('@/pages/superadmin/SuperAdminEmails')); // LOTE-RESEND-DOC
+const SuperAdminGemini      = lazy(() => import('@/pages/superadmin/SuperAdminGemini')); // LOTE-GEMINI-USO
 const SuperAdminAudit       = lazy(() => import('@/pages/superadmin/SuperAdminAudit'));
 const SuperAdminTenantDetail = lazy(() => import('@/pages/superadmin/SuperAdminTenantDetail'));
 
@@ -370,6 +371,7 @@ function AppContent() {
               <Route path="payments"       element={<SuperAdminPayments />} />
               <Route path="audit"          element={<SuperAdminAudit />} />
               <Route path="correos"        element={<SuperAdminEmails />} />
+              <Route path="gemini"         element={<SuperAdminGemini />} />
               <Route path="config"         element={<SuperAdminConfig />} />
               <Route path="planes"         element={<SuperAdminPlans />} />
             </Route>

@@ -379,7 +379,17 @@ const superadminService = {
 
   // LOTE-RESEND-DOC: estado real de los correos (30 dias)
   getEmailStatus: () => saFetch<EmailStatusSA>('/superadmin/email-status'),
+
+  // LOTE-GEMINI-USO: gasto estimado de Gemini (30 dias)
+  getGeminiUsage: () => saFetch<GeminiUsageSA>('/superadmin/gemini-usage'),
 };
+
+// LOTE-GEMINI-USO
+export interface GeminiUsageRowSA {
+  credential: string; feature: string; tenantId: string | null; tenantName: string | null;
+  calls: number; failed: number; promptTokens: number; outputTokens: number; images: number; costUsd: number;
+}
+export interface GeminiUsageSA { ready: boolean; since: string | null; usdClp: number; rows: GeminiUsageRowSA[] }
 
 // LOTE-RESEND-DOC
 export interface EmailKindSA { kind: string; total: number; delivered: number; bounced: number; complained: number; suppressed: number; failed: number; pending: number }

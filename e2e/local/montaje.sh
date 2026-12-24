@@ -105,6 +105,8 @@ if [ "$MODE" = "up" ]; then
   if [ -f src/modules/cash-registers/cash-visibility.ts ]; then q -f "$D/_cajp_migracion.sql"; echo "rc_migracion_cajp=$?"; fi
   # LOTE-RESEND-DOC: tabla nueva email_sends (down la borra)
   if [ -f src/modules/email-status/email-status.ts ]; then q -f "$D/_rsd_migracion.sql" > /dev/null; echo "rc_migracion_rsd=$?"; fi
+  # LOTE-PLANES: STARTER y TODO pasan a FULL (down los devuelve a su nombre exacto)
+  if [ -f src/shared/plans/plan-code.ts ]; then q -f "$D/_planes_enum.sql" 2>/dev/null; q -f "$D/_planes_migracion.sql"; echo "rc_migracion_planes=$?"; fi
   : > "$LOG"
   # El backend lo arranca run.mjs: lanzado desde este bash moria sin traza a mitad de la corrida.
   exit 0
@@ -115,6 +117,7 @@ if [ "$MODE" = "down" ]; then
   echo "listeners_$PBE=$(listeners $PBE | wc -l) listeners_$PPV=$(listeners $PPV | wc -l)"
   for PT in $PBE $PPV $PG_ $PM_ $PMP; do for L in $(listeners $PT); do echo "AVISO puerto $PT sigue con PID $L, no anotado por esta ventana: no se toca"; done; done
   if [ -f "$RUN/.e2e_horas" ]; then H=$(cat "$RUN/.e2e_horas"); if [ "$H" = "NULL" ]; then q -c "UPDATE tenants SET \"cartaBusinessHours\" = NULL WHERE id = '6c9d34d2-29d0-4094-93a8-9abd1f5c9568'"; else q -c "UPDATE tenants SET \"cartaBusinessHours\" = '$H'::jsonb WHERE id = '6c9d34d2-29d0-4094-93a8-9abd1f5c9568'"; fi; rm -f "$RUN/.e2e_horas"; echo "horas devueltas"; fi
+  if [ "$(q -c "SELECT count(*) FROM information_schema.tables WHERE table_name = '_bkplanes'")" != "0" ]; then q -f "$D/_planes_rollback.sql"; echo "rc_rollback_planes=$?"; fi # LOTE-PLANES
   if [ "$(q -c "SELECT count(*) FROM admin_permissions WHERE module = 'cash' AND action = 'view_expected'")" != "0" ]; then q -f "$D/_cajp_rollback.sql"; echo "rc_rollback_cajp=$?"; fi # LOTE-CAJERO-PERM
   q -f "$D/_rsd_rollback.sql" > /dev/null 2>&1; echo "rc_rollback_rsd=$?" # LOTE-RESEND-DOC: idempotente
   if [ "$(q -c "SELECT count(*) FROM information_schema.tables WHERE table_name = '_bkpost_print_jobs'")" != "0" ]; then # LOTE-POST-CADENA

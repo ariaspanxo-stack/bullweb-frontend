@@ -2,7 +2,7 @@
 // encendido. Elige Basico -> pantalla de pago de Flow; vuelve y elige Full -> pantalla de pago de Flow. Nunca paga.
 // El sandbox esta ACTIVE hasta 2027: solo dentro del navegador /billing/status se responde como trial vencido (TRIAL, trialActive=false,
 // TRIAL_ENDED) y se dispara el aviso de bloqueo; la BD no se toca. plan-options y flow/create son los reales de produccion.
-// El monto lo calcula el servidor: Basico = plan_config 19.900; Full = la ficha del sandbox (TODO 29.000; un local real en TODO cobra 34.000).
+// El monto lo calcula el servidor: Basico = plan_config 19.900; Full = la ficha del sandbox (FULL 29.000; un local real nuevo cobra 34.000).
 // Deja 2 PENDING del sandbox sin pagar (Basico con concept UPGRADE_PLAN:BASICO y Full sin concept); la lectura posterior los verifica.
 import { test, expect, shot, goto, loginPanel, api, creds } from '../lib/base';
 import { assertFlow } from '../lib/guard';
@@ -18,8 +18,8 @@ test('F20 sandbox: fin de trial abre el selector; Basico y Full llegan a Flow si
   const precio = (p: string): number => o?.options?.find((x: any) => x.plan === p)?.priceCLP;
   expect(o?.enabled, `plan-options=${JSON.stringify(o)}`).toBe(true);
   expect(precio('BASICO'), 'Basico del servidor').toBe(19900);
-  expect(precio('TODO'), 'Full del servidor = ficha del sandbox').toBeGreaterThan(0);
-  console.log(`F20 plan-options context=${o.context} current=${o.current} BASICO=${precio('BASICO')} TODO=${precio('TODO')}`);
+  expect(precio('FULL'), 'Full del servidor = ficha del sandbox').toBeGreaterThan(0);
+  console.log(`F20 plan-options context=${o.context} current=${o.current} BASICO=${precio('BASICO')} FULL=${precio('FULL')}`);
 
   await page.route('**/api/billing/status', async (route: any) => {
     const r = await route.fetch();
@@ -36,7 +36,7 @@ test('F20 sandbox: fin de trial abre el selector; Basico y Full llegan a Flow si
     }
   });
 
-  for (const [i, plan] of (['BASICO', 'TODO'] as const).entries()) {
+  for (const [i, plan] of (['BASICO', 'FULL'] as const).entries()) {
     await goto(page, '/restaurant');
     await page.waitForTimeout(2500);
     await page.evaluate(() => window.dispatchEvent(new Event('billing:payment_required')));
@@ -46,7 +46,7 @@ test('F20 sandbox: fin de trial abre el selector; Basico y Full llegan a Flow si
     const modal = page.getByTestId('plan-choice-modal');
     await expect(modal).toBeVisible({ timeout: 15000 });
     await expect(page.getByTestId('plan-price-BASICO')).toContainText(clp(19900));
-    await expect(page.getByTestId('plan-price-TODO')).toContainText(clp(precio('TODO')));
+    await expect(page.getByTestId('plan-price-FULL')).toContainText(clp(precio('FULL')));
     // La preseleccion la decide el servidor (context): el sandbox tiene pagos PAID y responde RENEWAL (Full preseleccionado);
     // un local real en fin de trial responde TRIAL sin preseleccion (lo prueban la bateria 345/346 y el F15 local).
     if (o.preselect === null) await expect(page.getByTestId('plan-pagar'), 'TRIAL: sin preseleccion').toBeDisabled();
@@ -65,5 +65,5 @@ test('F20 sandbox: fin de trial abre el selector; Basico y Full llegan a Flow si
   }
   expect(posts.length, 'dos POST flow/create').toBe(2);
   expect(posts.map((p) => p.status), 'los dos 200').toEqual([200, 200]);
-  expect(posts.map((p) => p.body), 'el front manda solo el plan').toEqual([{ plan: 'BASICO' }, { plan: 'TODO' }]);
+  expect(posts.map((p) => p.body), 'el front manda solo el plan').toEqual([{ plan: 'BASICO' }, { plan: 'FULL' }]);
 });

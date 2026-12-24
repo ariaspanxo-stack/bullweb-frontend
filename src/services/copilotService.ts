@@ -42,7 +42,7 @@ export interface CopilotAlert {
 }
 
 export interface CopilotHistory {
-  plan: 'BASICO' | 'TODO';
+  plan: 'BASICO' | 'FULL';
   digests: CopilotDigest[];
   alerts: CopilotAlert[];
 }

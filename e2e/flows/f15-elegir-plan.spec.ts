@@ -23,7 +23,7 @@ test('F15 elegir plan con flag: aviso de gracia abre Basico y Full y paga el pla
   const precio = (p: string) => o?.options?.find((x: any) => x.plan === p)?.priceCLP;
   expect(o?.enabled, `plan-options=${JSON.stringify(o)}`).toBe(true);
   expect(precio('BASICO')).toBe(19900);
-  expect(precio('TODO')).toBe(34000);
+  expect(precio('FULL')).toBe(34000);
   const cap = await capturarPago(page);
 
   await goto(page, '/restaurant');
@@ -33,7 +33,7 @@ test('F15 elegir plan con flag: aviso de gracia abre Basico y Full y paga el pla
   await expect(modal).toBeVisible({ timeout: 15000 });
   expect(cap.n, 'abrir el modal no paga').toBe(0);
   await expect(page.getByTestId('plan-price-BASICO')).toContainText('$19.900');
-  await expect(page.getByTestId('plan-price-TODO')).toContainText('$34.000');
+  await expect(page.getByTestId('plan-price-FULL')).toContainText('$34.000');
   const portal = await modal.evaluate((el) => ({ padre: el.parentElement?.tagName, z: getComputedStyle(el).zIndex, color: getComputedStyle(el.querySelector('[data-testid="plan-price-BASICO"]') as Element).color, peso: getComputedStyle(el.querySelector('[data-testid="plan-price-BASICO"]') as Element).fontWeight }));
   expect(portal.padre, 'modal por portal en body').toBe('BODY');
   expect(portal.z, 'z-100').toBe('100');
@@ -49,7 +49,7 @@ test('F15 elegir plan con flag: aviso de gracia abre Basico y Full y paga el pla
   await page.getByTestId('plan-card-BASICO').click();
   await expect(page.getByTestId('plan-aviso-basico')).toBeVisible();
   await expect(page.getByTestId('plan-pagar')).toContainText('$19.900');
-  for (const id of ['plan-card-BASICO', 'plan-card-TODO', 'plan-pagar']) {
+  for (const id of ['plan-card-BASICO', 'plan-card-FULL', 'plan-pagar']) {
     const h = (await page.getByTestId(id).boundingBox())?.height ?? 0;
     expect(h, `${id} alto >= 44`).toBeGreaterThanOrEqual(44);
   }

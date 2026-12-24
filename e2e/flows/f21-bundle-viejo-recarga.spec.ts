@@ -53,7 +53,7 @@ test('F21 bundle viejo: el deploy recarga la pestaña una vez y muestra el selec
   await page.getByTestId('grace-pagar').click();
   await expect(page.getByTestId('plan-choice-modal')).toBeVisible({ timeout: 15000 });
   await expect(page.getByTestId('plan-card-BASICO')).toBeVisible();
-  await expect(page.getByTestId('plan-card-TODO')).toBeVisible();
+  await expect(page.getByTestId('plan-card-FULL')).toBeVisible();
   expect(planOptions, 'el bundle nuevo pide plan-options').toBeGreaterThan(0);
   await shot(page, 'F21', '02_recargada_con_selector');
   await page.keyboard.press('Escape');

@@ -10,6 +10,7 @@ import { adminService } from '@/services/adminService';
 import type { Tenant, TenantStats } from '@/services/adminService';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useConfirm } from '@/hooks/useConfirm';
+import { planLabel } from '@/lib/planLabel'; // LOTE-PLANES
 
 // ─── Plan badge ───────────────────────────────────────────────────────────────
 const PLAN_COLORS: Record<string, string> = {
@@ -32,7 +33,7 @@ function TenantModal({ tenant, onClose, onSaved }: TenantModalProps) {
     name:          tenant?.name          ?? '',
     slug:          tenant?.slug          ?? '',
     domain:        tenant?.domain        ?? '',
-    plan:          tenant?.plan          ?? 'starter',
+    plan:          tenant?.plan          ?? 'FULL',
     theme_color:   tenant?.theme_color   ?? '#2563eb',
     contact_email: tenant?.contact_email ?? '',
     contact_phone: tenant?.contact_phone ?? '',
@@ -82,8 +83,8 @@ function TenantModal({ tenant, onClose, onSaved }: TenantModalProps) {
               <label className="block text-xs font-medium text-gray-600 mb-1">Plan</label>
               <select value={form.plan} onChange={e => set('plan', e.target.value)}
                 className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm">
-                {['free','starter','pro','enterprise'].map(p => (
-                  <option key={p} value={p}>{p.charAt(0).toUpperCase() + p.slice(1)}</option>
+                {['BASICO','FULL'].map(p => (
+                  <option key={p} value={p}>{planLabel(p)}</option>
                 ))}
               </select>
             </div>

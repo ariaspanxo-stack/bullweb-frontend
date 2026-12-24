@@ -1,5 +1,5 @@
 // TAREA 332: mapa unico de nombres de plan para toda la UI (superadmin, overlay, Config > Suscripcion).
-// En BD no se renombra nada: BASICO -> BÁSICO; TODO, STARTER, PRO, ENTERPRISE, BULLWEB_COMPLETO_INICIO o vacio -> FULL
+// LOTE-PLANES: en la BD hay BASICO y FULL. BASICO -> BÁSICO; FULL y los nombres viejos TODO, STARTER, PRO, ENTERPRISE, BULLWEB_COMPLETO_INICIO o vacio -> FULL
 // (mismo criterio que normalizePlan del backend: lo desconocido nunca es Basico).
 export type PlanLabel = 'BÁSICO' | 'FULL';
 

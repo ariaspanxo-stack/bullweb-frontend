@@ -215,8 +215,8 @@ export default function SuperAdminTenantModal({ tenant: initialTenant, onClose }
           <div>
             <p className="text-gray-500 text-xs mb-1.5 font-medium">Cambiar plan</p>
             <div className="flex gap-2">
-              {/* TAREA 332: BÁSICO | FULL (STARTER y TODO se muestran FULL) */}
-              {['BASICO', 'TODO'].map(p => {
+              {/* TAREA 332: BÁSICO | FULL (los nombres viejos se muestran FULL) */}
+              {['BASICO', 'FULL'].map(p => {
                 const actual = planLabel(t.subscriptions?.plan ?? t.plan) === planLabel(p);
                 return (
                   <button

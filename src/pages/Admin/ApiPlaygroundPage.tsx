@@ -89,7 +89,7 @@ const ENDPOINTS = [
   // Tenants
   { group: 'Franquicia', method: 'GET',   path: '/admin/tenants',            desc: 'Listar tenants' },
   { group: 'Franquicia', method: 'GET',   path: '/admin/tenants/stats',      desc: 'Estadísticas tenants' },
-  { group: 'Franquicia', method: 'POST',  path: '/admin/tenants',            desc: 'Crear tenant', body: '{"name":"","slug":"","plan":"starter"}' },
+  { group: 'Franquicia', method: 'POST',  path: '/admin/tenants',            desc: 'Crear tenant', body: '{"name":"","slug":"","plan":"FULL"}' },
   // Printers
   { group: 'Impresoras', method: 'GET',   path: '/admin/printers',           desc: 'Listar impresoras' },
   { group: 'Impresoras', method: 'POST',  path: '/admin/printers',           desc: 'Crear impresora', body: '{"name":"","type":"receipt","ip_address":"","port":9100,"branch_id":""}' },

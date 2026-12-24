@@ -239,7 +239,7 @@ if (bajar) {
 }
 let rc = 1;
 let antes = [];
-// LOTE 342: F12 necesita el sandbox local en plan TODO 19.900 con Fidelizacion apagada; se prepara aqui y se revierte en el finally.
+// LOTE 342: F12 necesita el sandbox local en plan FULL 19.900 con Fidelizacion apagada; se prepara aqui y se revierte en el finally.
 const conF12 = env === 'local' && listaFlujos.includes('F12');
 let f12Preparado = false;
 // LOTE 345: F15 (flag elegir_plan encendido) y F16 (apagado) necesitan el sandbox local en Full 34.000 vencido ayer (gracia).
@@ -290,12 +290,12 @@ try {
   if (f12Preparado) {
     const r = psqlFile(resolve(here, 'sql/f12_revertir.sql'));
     console.log(`F12 precondicion revertida rc=${r.rc}: ${r.out.trim()}`);
-    if (r.rc !== 0 || !/plan_precio=STARTER\|29000 filas_modulo=0/.test(r.out)) { console.log('F12 REVERSION NO VERIFICADA'); rc = rc || 1; }
+    if (r.rc !== 0 || !/plan_precio=FULL\|29000 filas_modulo=0/.test(r.out)) { console.log('F12 REVERSION NO VERIFICADA'); rc = rc || 1; }
   }
   if (f15Preparado) {
     const r = psqlFile(resolve(here, 'sql/f15_revertir.sql'));
     console.log(`F15/F16 precondicion revertida rc=${r.rc}: ${r.out.trim()}`);
-    if (r.rc !== 0 || !r.out.includes('revertido plan_precio=STARTER|29000 flag=ninguno respaldo=borrado')) { console.log('F15/F16 REVERSION NO VERIFICADA'); rc = rc || 1; }
+    if (r.rc !== 0 || !r.out.includes('revertido plan_precio=FULL|29000 flag=ninguno respaldo=borrado')) { console.log('F15/F16 REVERSION NO VERIFICADA'); rc = rc || 1; }
   }
   if (env === 'local' && duenoMontaje() !== FE) {
     // HOTFIX-UX1-2: el montaje no llego a ser de esta ventana (p. ej. up aborto por puertos o postgres ajenos): no se limpia, no se cuenta y no se baja nada.

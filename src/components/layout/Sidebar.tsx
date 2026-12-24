@@ -70,8 +70,8 @@ interface SubItem {
   path: string;
   permission?: string | string[];
   openExternal?: boolean;
-  /** GATING FASE C — módulo exclusivo del plan TODO ($34.000). */
-  planRequired?: 'TODO';
+  /** GATING FASE C — módulo exclusivo del plan FULL ($34.000). */
+  planRequired?: 'FULL';
 }
 
 interface MenuItem {
@@ -82,8 +82,8 @@ interface MenuItem {
   badge?: string;
   subItems?: SubItem[];
   superAdminOnly?: boolean;
-  /** GATING FASE C — módulo exclusivo del plan TODO ($34.000). */
-  planRequired?: 'TODO';
+  /** GATING FASE C — módulo exclusivo del plan FULL ($34.000). */
+  planRequired?: 'FULL';
   /** HOTFIX #230 — gate por feature de plan_config (hasFeature). Solo App Mesero. */
   featureRequired?: string;
   /**
@@ -121,7 +121,7 @@ const menuSections: MenuSection[] = [
       { name: 'Órdenes',          icon: Receipt,         path: '/orders',        permission: 'pos.access'   },
       { name: 'Pedidos Online',   icon: ShoppingBag,     path: '/online-orders', permission: 'pos.access'   },
       { name: 'Ventas',           icon: TrendingUp,      path: '/sales',         permission: ['sales.view', 'sales.today'] }, // HOTFIX 302
-      { name: 'KDS',              icon: Tv,              path: '/kds',           permission: ['kds.view', 'kitchen.view'], /* LOTE 323 (B7-10) */ planRequired: 'TODO', moduleKey: 'kds' },
+      { name: 'KDS',              icon: Tv,              path: '/kds',           permission: ['kds.view', 'kitchen.view'], /* LOTE 323 (B7-10) */ planRequired: 'FULL', moduleKey: 'kds' },
     ]
   },
   {
@@ -135,11 +135,11 @@ const menuSections: MenuSection[] = [
         ]
       },
       { name: 'Mesas',     icon: LayoutGrid, path: '/tables',   permission: 'tables.manage' }, // LOTE UX4-ALTA: /tables no tenia enlace
-      { name: 'Clientes',  icon: Users,     path: '/customers', permission: 'customers.view', planRequired: 'TODO' },
+      { name: 'Clientes',  icon: Users,     path: '/customers', permission: 'customers.view', planRequired: 'FULL' },
       {
         name: 'Empleados', icon: UserCheck, path: '/employees', permission: 'employees.view',
         subItems: [
-          { name: 'Asistencia', icon: Clock, path: '/kiosk/__TENANT__', openExternal: true, permission: 'employees.view', planRequired: 'TODO' },
+          { name: 'Asistencia', icon: Clock, path: '/kiosk/__TENANT__', openExternal: true, permission: 'employees.view', planRequired: 'FULL' },
         ]
       },
     ]
@@ -152,12 +152,12 @@ const menuSections: MenuSection[] = [
       // El acceso directo a Facturación SII (DTE) se mantiene en la sección "Análisis".
       // { name: 'Apps',         icon: Smartphone,        path: '/apps',             permission: 'apps.view'      },
       // HOTFIX #230: App Mesero incluida en BASICO — gate por feature plan_config
-      // (hasFeature('waiter'), decisión #229) en vez del plan-string TODO.
+      // (hasFeature('waiter'), decisión #229) en vez del codigo de plan.
       { name: 'App Mesero',      icon: MonitorSmartphone, path: '/admin/mesero-app', permission: 'apps.view', badge: 'Nuevo', featureRequired: 'waiter' },
-      { name: 'Mapeo Delivery',  icon: Truck,             path: '/delivery/mappings', permission: 'delivery.view', planRequired: 'TODO', moduleKey: 'mapeo_delivery' },
+      { name: 'Mapeo Delivery',  icon: Truck,             path: '/delivery/mappings', permission: 'delivery.view', planRequired: 'FULL', moduleKey: 'mapeo_delivery' },
       // HOTFIX 300: el Repartidor (delivery.own) entra a sus repartos asignados
       { name: 'Repartos',        icon: Truck,             path: '/delivery',          permission: ['delivery.own', 'delivery.view', 'pos.delivery'] }, // LOTE 323 (B7-10): Cajero con pos.delivery de locales antiguos
-      { name: 'Fidelización', icon: Heart,             path: '/campaigns',        permission: 'marketing.view', planRequired: 'TODO', visibleLocked: true, moduleKey: 'fidelizacion' },
+      { name: 'Fidelización', icon: Heart,             path: '/campaigns',        permission: 'marketing.view', planRequired: 'FULL', visibleLocked: true, moduleKey: 'fidelizacion' },
       { name: 'Carta QR',    icon: QrCode,            path: '/carta-qr',         permission: 'marketing.view' },
       // HOTFIX 278: Cupones incluidos en BASICO — gate por feature plan_config (hasFeature('coupons'))
       { name: 'Cupones',     icon: Tag,               path: '/coupons',          permission: 'coupons.view', featureRequired: 'coupons' },
@@ -169,9 +169,9 @@ const menuSections: MenuSection[] = [
     colorClass: 'text-orange-400',
     items: [
       { name: 'Reportes',       icon: BarChart3,    path: '/reports',        permission: 'reports.view'   },
-      { name: 'Copiloto',       icon: Sparkles,     path: '/copiloto',       permission: 'settings.manage', badge: 'Nuevo', planRequired: 'TODO', moduleKey: 'copiloto' }, // LOTE COPILOTO 1; LOTE 330: solo Full
-      { name: 'Boletas DTE',    icon: ReceiptIcon,  path: '/dte/documentos', permission: 'billing.view', planRequired: 'TODO', moduleKey: 'facturacion' }, // LOTE 334-B
-      { name: 'Facturación',    icon: FileText,     path: '/apps/dte',       permission: 'billing.config', planRequired: 'TODO', moduleKey: 'facturacion' }, // LOTE 334-B: Config > Facturacion
+      { name: 'Copiloto',       icon: Sparkles,     path: '/copiloto',       permission: 'settings.manage', badge: 'Nuevo', planRequired: 'FULL', moduleKey: 'copiloto' }, // LOTE COPILOTO 1; LOTE 330: solo Full
+      { name: 'Boletas DTE',    icon: ReceiptIcon,  path: '/dte/documentos', permission: 'billing.view', planRequired: 'FULL', moduleKey: 'facturacion' }, // LOTE 334-B
+      { name: 'Facturación',    icon: FileText,     path: '/apps/dte',       permission: 'billing.config', planRequired: 'FULL', moduleKey: 'facturacion' }, // LOTE 334-B: Config > Facturacion
     ]
   },
   {
@@ -318,20 +318,20 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
     return userPermissions.includes(permission);
   };
 
-  // ── GATING FASE C — el plan del tenant filtra los ítems TODO-only ──────────
-  // Grandfathered (STARTER/PRO/ENTERPRISE/null → TODO) no notan nada.
+  // ── GATING FASE C — el plan del tenant filtra los ítems solo de FULL ──────────
+  // Grandfathered (STARTER/PRO/ENTERPRISE/null → FULL) no notan nada.
   // HOTFIX #230: además hasFeature — gate por feature de plan_config para los
   // ítems migrados (SOLO App Mesero en este hotfix; el resto sigue plan-string).
   const { isBasico, hasFeature, moduleState } = usePlan();
 
-  /** true si el plan del usuario permite el item (BASICO no ve planRequired:'TODO') */
-  const planAllows = (item: { planRequired?: 'TODO'; featureRequired?: string; moduleKey?: string }): boolean => {
+  /** true si el plan del usuario permite el item (BASICO no ve planRequired:'FULL') */
+  const planAllows = (item: { planRequired?: 'FULL'; featureRequired?: string; moduleKey?: string }): boolean => {
     // LOTE 325: con fila del modulo manda la fila (encendido = visible aunque el plan no lo incluya).
     if (item.moduleKey) { const ms = moduleState(item.moduleKey); const st = ms?.state; if (st === 'on') return true; if (st === 'off') return false; if (ms && ms.enabled === false && item.moduleKey === 'facturacion') return false; } // LOTE 334-B: facturacion sin fila = apagada
     // HOTFIX #230: item con gate por feature (plan_config) — visible si el plan
-    // incluye la feature (TODO/grandfathered siempre true por el fallback del hook).
+    // incluye la feature (FULL siempre true por el fallback del hook).
     if (item.featureRequired) return hasFeature(item.featureRequired);
-    return !isBasico || item.planRequired !== 'TODO';
+    return !isBasico || item.planRequired !== 'FULL';
   };
 
   /** Filtra las secciones del menú según los permisos y el plan del usuario.

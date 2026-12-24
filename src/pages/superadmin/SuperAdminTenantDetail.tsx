@@ -60,8 +60,8 @@ function semaforo(orders7d: number, status: string) {
 
 // ─── Subcomponente: Modal de pago rápido ──────────────────────────────────────
 
-function QuickPayModal({ tenantId, tenantName, plan, onClose }: {
-  tenantId: string; tenantName: string; plan: string; onClose: () => void;
+function QuickPayModal({ tenantId, tenantName, plan, fichaPrice, onClose }: {
+  tenantId: string; tenantName: string; plan: string; fichaPrice?: number | null; onClose: () => void;
 }) {
   const queryClient = useQueryClient();
   // Hotfix #209: FIN de los precios hardcodeados legacy ({STARTER: 28_000,
@@ -86,13 +86,14 @@ function QuickPayModal({ tenantId, tenantName, plan, onClose }: {
     staleTime: 5 * 60 * 1000,
   });
 
+  // LOTE-PLANES: manda el precio de la ficha del local (29.000 antiguos, acuerdos); plan_config solo si no tiene.
   // Pre-llenar UNA vez cuando llega plan_config (no pisa edición manual)
   useEffect(() => {
     if (amountSeeded || !plansCfg) return;
     const pc = plansCfg.find((p: any) => p.plan.toUpperCase() === (plan ?? '').toUpperCase());
-    setForm(f => ({ ...f, amount: f.amount || String(pc?.priceCLP ?? '') }));
+    setForm(f => ({ ...f, amount: f.amount || String((Number(fichaPrice) > 0 ? fichaPrice : pc?.priceCLP) ?? '') }));
     setAmountSeeded(true);
-  }, [plansCfg, plan, amountSeeded]);
+  }, [plansCfg, plan, fichaPrice, amountSeeded]);
 
   async function handleSubmit() {
     if (!form.amount) return;
@@ -439,6 +440,7 @@ export default function SuperAdminTenantDetail() {
           tenantId={id!}
           tenantName={tenant.name}
           plan={tenant.plan}
+          fichaPrice={sub?.priceCLP ?? null}
           onClose={() => setShowPayModal(false)}
         />
       )}
@@ -532,8 +534,8 @@ export default function SuperAdminTenantDetail() {
                 <Settings className="w-4 h-4" />Plan <ChevronDown className="w-3 h-3" />
               </Button>
               <div className="absolute right-0 top-full mt-1 bg-gray-800 border border-white/10 rounded-xl shadow-2xl min-w-[140px] opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-10">
-                {/* TAREA 332: solo BÁSICO y FULL (TODO); STARTER y los viejos se muestran como FULL */}
-                {['BASICO', 'TODO'].filter(p => planOptions.length === 0 || planOptions.includes(p)).map(p => (
+                {/* TAREA 332: solo BÁSICO y FULL; los nombres viejos se muestran como FULL */}
+                {['BASICO', 'FULL'].filter(p => planOptions.length === 0 || planOptions.includes(p)).map(p => (
                   <button key={p} onClick={() => handleChangePlan(p)}
                     className={`w-full text-left min-h-[44px] px-4 py-2.5 text-sm hover:bg-white/5 transition-colors ${planLabel(sub?.plan ?? tenant.plan) === planLabel(p) ? 'text-brand-400 font-semibold' : 'text-gray-300'} first:rounded-t-xl last:rounded-b-xl`}>
                     {planLabel(p)}
@@ -916,13 +918,13 @@ export default function SuperAdminTenantDetail() {
             <label className="text-xs text-gray-500 mb-1 block">Plan activo</label>
             {/* TAREA 332: BÁSICO | FULL (sin precios fijos viejos; el precio del local esta en Plan y precio) */}
             <select
-              value={planLabel(sub?.plan ?? tenant.plan) === 'BÁSICO' ? 'BASICO' : 'TODO'}
+              value={planLabel(sub?.plan ?? tenant.plan) === 'BÁSICO' ? 'BASICO' : 'FULL'}
               onChange={e => handleChangePlan(e.target.value)}
               disabled={changingPlan}
               className="w-full min-h-[44px] bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-teal-500"
             >
               <option value="BASICO">BÁSICO</option>
-              <option value="TODO">FULL</option>
+              <option value="FULL">FULL</option>
             </select>
           </div>
           {/* Estado */}

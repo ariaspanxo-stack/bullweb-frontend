@@ -18,7 +18,7 @@ import { planLabel } from '@/lib/planLabel'; // TAREA 332
 function priceOf(t: any, planPrices?: Record<string, number>): number {
   const subPrice = Number(t.subscriptions?.priceCLP ?? 0);
   if (subPrice > 0) return subPrice;
-  const key = planLabel(t.subscriptions?.plan ?? t.plan) === 'BÁSICO' ? 'BASICO' : 'TODO';
+  const key = planLabel(t.subscriptions?.plan ?? t.plan) === 'BÁSICO' ? 'BASICO' : 'FULL';
   return Number(planPrices?.[key] ?? 0) || MRR_BY_PLAN_FALLBACK[key];
 }
 
@@ -30,7 +30,7 @@ const PAGE_SIZE = 20;
 // precio sale de plan_config (tabla) vía getPlans(). Este mapa es SOLO el
 // fallback de red si la tabla no responde (paridad con billing.service).
 const MRR_BY_PLAN_FALLBACK: Record<string, number> = {
-  BASICO: 19900, TODO: 34000,
+  BASICO: 19900, FULL: 34000,
 };
 
 const SEMAFORO_ORDER: Record<string, number> = { red: 0, yellow: 1, green: 2 };
@@ -569,7 +569,7 @@ export default function SuperAdminTenants() {
                             >
                               <option value="" disabled>Plan ▼</option>
                               <option value="BASICO">BÁSICO</option>
-                              <option value="TODO">FULL</option>
+                              <option value="FULL">FULL</option>
                             </select>
 
                             {t.status === 'TRIAL' && (

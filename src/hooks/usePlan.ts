@@ -11,24 +11,24 @@ import { useBillingStatus, type TenantModuleStateFE } from '@/hooks/useBillingSt
  *
  * Normalización CLIENTE idéntica al backend (normalizePlan en checkPlan.ts):
  *   SOLO plan === 'BASICO' explícito → BASICO.
- *   STARTER / PRO / ENTERPRISE / null / undefined / carga → TODO (grandfathering
+ *   FULL / TODO / STARTER (nombres viejos) / PRO / ENTERPRISE / null / undefined / carga → FULL (grandfathering
  *   por defecto: los grandfathered NO notan NADA; un fallo del endpoint jamás
  *   esconde módulos — el gate restrictivo real vive en el backend Fases A/B).
  *
- * SuperAdmin: siempre TODO (no es tenant Básico; silencio igual que la campanita).
+ * SuperAdmin: siempre FULL (no es tenant Básico; silencio igual que la campanita).
  *
  * HOTFIX #230: el hook además expone hasFeature(feature) — lee las features del
  * plan EFECTIVO que /billing/status ahora incluye (plan_config, misma fuente
  * canónica del gate backend). Fallback seguro obligatorio: si el payload NO
  * trae features, hasFeature se comporta exactamente como el plan-string de hoy
- * (TODO/grandfathered → true; BASICO → false) — NINGÚN plan cambia su
+ * (FULL → true; BASICO → false) — NINGÚN plan cambia su
  * comportamiento sin features. Solo la UI de App Mesero consume hasFeature
  * en este hotfix; el resto del sidebar sigue en plan-string (deuda documentada).
  */
-export type TenantPlanFE = 'BASICO' | 'TODO';
+export type TenantPlanFE = 'BASICO' | 'FULL';
 
 export function normalizePlanFE(rawPlan: string | null | undefined): TenantPlanFE {
-  return rawPlan === 'BASICO' ? 'BASICO' : 'TODO';
+  return rawPlan === 'BASICO' ? 'BASICO' : 'FULL';
 }
 
 export function usePlan(): {
@@ -56,11 +56,11 @@ export function usePlan(): {
 
   // ESPEJO DEL GATE: subscriptions.plan primero (lo que bloquea el backend),
   // fallback al plano del tenant. Divergencia posible solo si plan_config
-  // relaja BASICO→TODO (frontend más estricto en display — dirección segura).
+  // relaja BASICO→FULL (frontend más estricto en display — dirección segura).
   const plan = normalizePlanFE(billingQ.data?.subscription?.plan ?? billingQ.data?.plan);
 
   // HOTFIX #230 — gate por feature con FALLBACK SEGURO al plan-string:
-  //  - plan TODO / grandfathered → true (idéntico a hoy, sin importar features).
+  //  - plan FULL → true (idéntico a hoy, sin importar features).
   //  - plan BASICO + features disponibles → features incluye la feature (o '*').
   //  - plan BASICO sin features (payload viejo o fila inactiva) → false,
   //    exactamente como el plan-string de hoy (fail-closed, jamás abre por error).
@@ -80,7 +80,7 @@ export function usePlan(): {
     return key === 'copiloto' ? true : plan !== 'BASICO';
   };
 
-  if (isSuperAdmin) return { plan: 'TODO', isBasico: false, hasFeature: () => true, planReady: true, hasModule: () => true, moduleState: () => null };
+  if (isSuperAdmin) return { plan: 'FULL', isBasico: false, hasFeature: () => true, planReady: true, hasModule: () => true, moduleState: () => null };
 
   return { plan, isBasico: plan === 'BASICO', hasFeature, planReady: !!billingQ.data || billingQ.isError, hasModule, moduleState };
 }

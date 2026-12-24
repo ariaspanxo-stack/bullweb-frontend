@@ -31,7 +31,7 @@ export default function SuperAdminNewTenant() {
   const fmt = (n: number) => new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(n);
 
   const [form, setForm] = useState<CreateTenantDTO>({
-    name: '', slug: '', plan: 'TODO', adminEmail: '', adminName: '',
+    name: '', slug: '', plan: 'FULL', adminEmail: '', adminName: '',
   });
 
   const set = (field: keyof CreateTenantDTO) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {

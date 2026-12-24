@@ -27,7 +27,7 @@ test('F17 Suscripcion con flag: Pagar ahora abre Basico y Full, aviso sin cupone
   await expect(modal).toBeVisible({ timeout: 15000 });
   expect(cap.n, 'abrir el selector no paga').toBe(0);
   await expect(page.getByTestId('plan-price-BASICO')).toContainText('$19.900');
-  await expect(page.getByTestId('plan-price-TODO')).toContainText('$34.000');
+  await expect(page.getByTestId('plan-price-FULL')).toContainText('$34.000');
   expect(await modal.evaluate((el) => el.parentElement?.tagName), 'selector por portal en body').toBe('BODY');
   await page.getByTestId('plan-card-BASICO').click();
   const aviso = page.getByTestId('plan-aviso-basico');

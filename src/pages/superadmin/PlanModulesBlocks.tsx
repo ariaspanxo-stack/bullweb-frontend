@@ -19,9 +19,9 @@ export function PlanPriceBlock({ tenantId, planRaw, priceCLP }: { tenantId: stri
   const qc = useQueryClient();
   const [price, setPrice] = useState('');
   const [busy, setBusy] = useState(false);
-  const [impact, setImpact] = useState<{ target: 'BASICO' | 'TODO'; data: PlanImpactSA } | null>(null);
-  const effective = String(planRaw ?? '').toUpperCase() === 'BASICO' ? 'BASICO' : 'TODO';
-  const target: 'BASICO' | 'TODO' = effective === 'BASICO' ? 'TODO' : 'BASICO';
+  const [impact, setImpact] = useState<{ target: 'BASICO' | 'FULL'; data: PlanImpactSA } | null>(null);
+  const effective = String(planRaw ?? '').toUpperCase() === 'BASICO' ? 'BASICO' : 'FULL';
+  const target: 'BASICO' | 'FULL' = effective === 'BASICO' ? 'FULL' : 'BASICO';
 
   useEffect(() => { setPrice(priceCLP != null ? String(priceCLP) : ''); }, [priceCLP]);
 

@@ -44,7 +44,7 @@ interface BillingStatus {
  * El frontend del motor de venta del dos-planos. CERO duplicación:
  *   - El plan: usePlan() de la Fase C (misma fuente del gate — subscriptions.plan).
  *   - El pago: api.post('/payments/flow/create') — el MISMO service del overlay
- *     (PaymentRequiredOverlay/Header), con targetPlan:'TODO' para el upgrade.
+ *     (PaymentRequiredOverlay/Header), con targetPlan:'FULL' para el upgrade.
  *   - El estado: query COMPARTIDA ['billing','status'] (#218 P0-1) — mientras
  *     hay viaje a Flow pendiente (upgrade o retorno de pago), ESTA página
  *     sostiene el ciclo de 30s; sin viaje, lector pasivo.
@@ -55,13 +55,13 @@ interface BillingStatus {
  *   - TRIAL VENCIDO → CTA "Pagar ahora" TAMBIÉN (HOTFIX #218 P1-4: el limbo
  *                     entre la expiración y el tick PAST_DUE del dunning ya no
  *                     existe — status TRIAL + trialActive false = vencido).
- *   - TODO/legacy   → su plan y fecha, SIN CTA de upgrade (nada que venderles).
+ *   - FULL   → su plan y fecha, SIN CTA de upgrade (nada que venderles).
  *   - Upgrade listo → "¡Ya eres Full!" con CTA al POS (la venta cerrada).
  *
  * ESTILO CLARO PERMANENTE — prohibido dark (regla de la fase).
  */
 
-// Flag del viaje a Flow: el click setea, la confirmación (webhook → plan TODO)
+// Flag del viaje a Flow: el click setea, la confirmación (webhook → plan FULL)
 // limpia. Sobrevive al redirect de Flow para que la vuelta a /subscription
 // dispare la verificación inmediata (patrón del overlay).
 const UPGRADE_FLAG = 'subscription_upgrade_pending';
@@ -109,11 +109,12 @@ export default function Subscription() {
     const plan   = billingStatus.subscription?.plan ?? billingStatus.plan;
     const status = billingStatus.status;
     // LOTE 345-B: un Full en gracia (plan vencido) no es un upgrade recien pagado: sin esto se ocultaba "Pagar ahora".
-    if (plan === 'TODO' && billingStatus.inGrace !== true && (status === 'ACTIVE' || (status === 'TRIAL' && billingStatus.trialActive))) { // HOTFIX 402
+    // LOTE-PLANES: el aviso es solo tras un pago de upgrade o el retorno de Flow; un local que ya era Full ve su plan y su proximo cobro.
+    if ((awaitingUpgrade || retornoPago) && plan === 'FULL' && billingStatus.inGrace !== true && (status === 'ACTIVE' || (status === 'TRIAL' && billingStatus.trialActive))) { // HOTFIX 402
       sessionStorage.removeItem(UPGRADE_FLAG);
       setUpgraded(true);
     }
-  }, [billingStatus]);
+  }, [billingStatus, awaitingUpgrade, retornoPago]);
 
   // Mensajes de retorno de Flow (query params) — solo al montar.
   useEffect(() => {
@@ -123,16 +124,16 @@ export default function Subscription() {
     }
   }, []);
 
-  // ── UPGRADE BÁSICO→TODO (Fase D1 viva): el MISMO service del overlay con
-  // targetPlan — PENDING 34.000 concept 'UPGRADE_PLAN:TODO', webhook aplica
-  // TODO +30 días (V1 sin prorrateo, sellado en D1).
+  // ── UPGRADE BÁSICO→FULL (Fase D1 viva): el MISMO service del overlay con
+  // targetPlan — PENDING 34.000 concept 'UPGRADE_PLAN:FULL', webhook aplica
+  // FULL +30 días (V1 sin prorrateo, sellado en D1).
   const handleUpgrade = useCallback(async () => {
     try {
       setError(null);
       setPaying('upgrade');
       sessionStorage.setItem(UPGRADE_FLAG, '1');
       const response = await api.post<{ flowUrl: string }>('/payments/flow/create', {
-        targetPlan: 'TODO',
+        targetPlan: 'FULL',
       });
       window.location.href = response.data.flowUrl;
     } catch (err: any) {
@@ -174,8 +175,8 @@ export default function Subscription() {
 
   // ── Helpers de display ──────────────────────────────────────────────────────
 
-  // STARTER→TODO como el backend lo resuelve (normalizePlan de la Fase A).
-  const planDisplay = planLabel(billingStatus?.subscription?.plan ?? billingStatus?.plan ?? (isBasico ? 'BASICO' : 'TODO')); // TAREA 332: mapa unico
+  // Nombres viejos→FULL como el backend lo resuelve (normalizePlan de la Fase A).
+  const planDisplay = planLabel(billingStatus?.subscription?.plan ?? billingStatus?.plan ?? (isBasico ? 'BASICO' : 'FULL')); // TAREA 332: mapa unico
   const priceFmt    = billingStatus?.priceCLP
     ? `$${billingStatus.priceCLP.toLocaleString('es-CL')}`
     : null;
@@ -449,7 +450,7 @@ export default function Subscription() {
           </div>
         )}
 
-        {/* ══ TODO / grandfathered — su plan y fecha, SIN CTA de upgrade ══ */}
+        {/* ══ FULL — su plan y fecha, SIN CTA de upgrade ══ */}
         {!loading && !isBasico && billingStatus?.status !== 'PAST_DUE' && !trialVencido && !upgraded && (
           <div className="mb-8 p-5 bg-slate-50 border border-slate-200 rounded-2xl flex items-center gap-3">
             <CheckCircle className="text-slate-500 flex-shrink-0" size={20} />
@@ -464,7 +465,7 @@ export default function Subscription() {
           </div>
         )}
 
-        {/* Trial TODO/legacy VIGENTE que quiere pagar ya — el flujo existente, discreto */}
+        {/* Trial FULL VIGENTE que quiere pagar ya — el flujo existente, discreto */}
         {!loading && !isBasico && billingStatus?.status === 'TRIAL' && !trialVencido && (
           <div className="mb-8 text-center">
             <button

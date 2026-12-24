@@ -11,7 +11,7 @@ import api from '@/services/api';
  * En renovacion el plan actual va preseleccionado; en fin de trial no se preselecciona ninguno.
  */
 
-export type ChoosablePlan = 'BASICO' | 'TODO';
+export type ChoosablePlan = 'BASICO' | 'FULL';
 
 interface PlanOption { plan: ChoosablePlan; label: string; priceCLP: number; current: boolean }
 export interface PlanOptions {
@@ -24,7 +24,7 @@ export interface PlanOptions {
 
 const DESC: Record<ChoosablePlan, string> = {
   BASICO: 'Lo esencial para vender: POS, mesas, carta QR y app mesero.',
-  TODO:   'Todo BullWeb: inventario, cocina KDS, fidelización, campañas, delivery y más.',
+  FULL:   'Todo BullWeb: inventario, cocina KDS, fidelización, campañas, delivery y más.',
 };
 
 const clp = (n: number) => `$${Number(n).toLocaleString('es-CL')}`;
@@ -100,7 +100,7 @@ export function PlanChoiceModal({ options, onClose, onPay }: { options: PlanOpti
   };
 
   const selectedOpt = options.options.find((o) => o.plan === selected) ?? null;
-  const bajaABasico = selected === 'BASICO' && options.current === 'TODO';
+  const bajaABasico = selected === 'BASICO' && options.current === 'FULL';
 
   return createPortal(
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" data-testid="plan-choice-modal">

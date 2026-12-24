@@ -8,13 +8,13 @@ import { usePlan } from '@/hooks/usePlan';
  * Clon estructural de PermissionGuard (mismo contrato de guard de ruta), pero
  * el gate es el PLAN del tenant, no el permiso del usuario:
  *   - plan BASICO  → pantalla premium "Mejora a Full" (el vendedor del upgrade).
- *   - plan TODO / grandfathered (STARTER/PRO/ENTERPRISE/null) → guard
+ *   - plan FULL / nombres viejos (STARTER/PRO/ENTERPRISE/null) → guard
  *     TRANSPARENTE: no notan nada.
  *   - Mesas vive en el POS y desde el hotfix mesas-básico es parte del plan
  *     BÁSICO (Básico = mostrador + mesas desde el POS) — el ancla "Mesas" salió
- *     de la lista de desbloqueos TODO.
+ *     de la lista de desbloqueos FULL.
  *
- * Fail-open client-side: si /billing/status aún carga o falla, se asume TODO
+ * Fail-open client-side: si /billing/status aún carga o falla, se asume FULL
  * (el bloqueo restrictivo real vive en el backend — Fases A/B).
  *
  * ESTILO CLARO PERMANENTE — prohibido dark (regla de la fase).

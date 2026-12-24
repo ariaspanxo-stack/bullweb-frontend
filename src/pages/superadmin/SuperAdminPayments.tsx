@@ -187,9 +187,10 @@ export default function SuperAdminPayments() {
     const tenant = modalTenants.find((t: any) => t.id === tenantId);
     if (!tenant) return;
     try {
+      const ficha = Number(tenant.subscriptions?.priceCLP ?? 0); // LOTE-PLANES: manda el precio de la ficha del local
       const plans = await superadminService.getPlans();
       const pc = plans.find((p: any) => p.plan.toUpperCase() === (tenant.plan ?? '').toUpperCase());
-      setForm(f => ({ ...f, tenantId, plan: tenant.plan, amount: pc?.priceCLP?.toString() ?? '' }));
+      setForm(f => ({ ...f, tenantId, plan: tenant.plan, amount: (ficha > 0 ? ficha : pc?.priceCLP)?.toString() ?? '' }));
     } catch {
       setForm(f => ({ ...f, tenantId, plan: tenant.plan }));
     }

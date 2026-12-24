@@ -47,10 +47,10 @@ export default function RegisterTenant() {
   const navigate = useNavigate();
   const { login: loginStore } = useAuthStore();
 
-  // GATING FASE D2 — elección de plan en el registro (BASICO | TODO).
-  // Default 'TODO' (el DTO de D1: los leads que no eligen nacen TODO —
+  // GATING FASE D2 — elección de plan en el registro (BASICO | FULL).
+  // Default 'FULL' (el DTO de D1: los leads que no eligen nacen FULL —
   // el flujo de ads sigue igual). Viaja en el request del register.
-  const [plan,            setPlan]            = useState<'TODO' | 'BASICO'>('TODO');
+  const [plan,            setPlan]            = useState<'FULL' | 'BASICO'>('FULL');
 
   // #237 - FASE B: captura de UTMs de la URL al montar /register (TTL 7 dias
   // en localStorage) + evento begin_registration (una sola vez, no-op hoy).
@@ -85,7 +85,7 @@ export default function RegisterTenant() {
         adminEmail:     data.email,
         adminPhone:     data.phone,
         password:       data.password,
-        plan, // Fase D2: BASICO | TODO — la ficha nace de plan_config (D1)
+        plan, // Fase D2: BASICO | FULL — la ficha nace de plan_config (D1)
       });
       const { token, user, credentials: creds } = res.data.data ?? res.data ?? res;
       // #237 - FASE B: evento de exito (observacion pura, no-op hoy).
@@ -242,7 +242,7 @@ export default function RegisterTenant() {
           <p className="text-slate-400 text-sm mb-6">Sin tarjeta de crédito · 7 días gratis</p>
 
           {/* ── GATING FASE D2: LAS DOS TARJETAS DE VENDEDOR ───────────────────
-              TODO $34.000/mes (todo incluido — DEFAULT) / BÁSICO $19.900/mes.
+              FULL $34.000/mes (todo incluido — DEFAULT) / BÁSICO $19.900/mes.
               Cada tarjeta con su valor claro. La elección viaja al register API. */}
           <div className="mb-6">
             <p className="text-xs font-bold text-slate-500 uppercase tracking-wide mb-2">
@@ -250,18 +250,18 @@ export default function RegisterTenant() {
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
 
-              {/* Tarjeta TODO — la default, la estrella */}
+              {/* Tarjeta FULL — la default, la estrella */}
               <button
                 type="button"
-                onClick={() => { setPlan('TODO'); track('plan_selected', { plan: 'TODO' }); }}
+                onClick={() => { setPlan('FULL'); track('plan_selected', { plan: 'FULL' }); }}
                 className={`relative text-left p-4 rounded-2xl border-2 transition-all ${
-                  plan === 'TODO'
+                  plan === 'FULL'
                     ? 'border-orange-500 bg-orange-50 shadow-md shadow-orange-100' /* LOTE UX4-B (#10): naranja, sin violeta */
                     : 'border-slate-200 bg-white hover:border-orange-200'
                 }`}
               >
                 <span className={`absolute -top-2.5 right-3 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wide ${
-                  plan === 'TODO' ? 'bg-orange-500 text-white' : 'bg-slate-100 text-slate-500'
+                  plan === 'FULL' ? 'bg-orange-500 text-white' : 'bg-slate-100 text-slate-500'
                 }`}>
                   Recomendado
                 </span>

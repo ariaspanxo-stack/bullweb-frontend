@@ -6,10 +6,10 @@ import { test, expect, shot } from '../lib/base';
 import { assertFlow, baseURL } from '../lib/guard';
 
 const OPCIONES = {
-  enabled: true, context: 'TRIAL', current: 'TODO', preselect: null, tenantName: 'Tu Mejor Sabor',
+  enabled: true, context: 'TRIAL', current: 'FULL', preselect: null, tenantName: 'Tu Mejor Sabor',
   options: [
     { plan: 'BASICO', label: 'Básico', priceCLP: 19900, current: false },
-    { plan: 'TODO', label: 'Full', priceCLP: 34000, current: true },
+    { plan: 'FULL', label: 'Full', priceCLP: 34000, current: true },
   ],
 };
 
@@ -35,7 +35,7 @@ test('F18 link del correo: /renovar muestra el selector y paga el plan elegido c
   await expect(modal).toBeVisible({ timeout: 20000 });
   await expect(page.getByText('Tu Mejor Sabor')).toBeVisible();
   await expect(page.getByTestId('plan-price-BASICO')).toContainText('$19.900');
-  await expect(page.getByTestId('plan-price-TODO')).toContainText('$34.000');
+  await expect(page.getByTestId('plan-price-FULL')).toContainText('$34.000');
   await expect(page.getByTestId('plan-pagar'), 'fin de trial: sin preseleccion').toBeDisabled();
   expect(await page.getByRole('button', { name: 'Cerrar' }).count(), 'sin boton de cerrar en la pagina publica').toBe(0);
   await shot(page, 'F18', '02_selector_publico');

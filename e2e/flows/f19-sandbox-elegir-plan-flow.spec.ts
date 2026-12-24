@@ -15,7 +15,7 @@ test('F19 sandbox: selector en Suscripcion, elige Basico y llega a Flow sin paga
   const precio = (p: string) => o?.options?.find((x: any) => x.plan === p)?.priceCLP;
   expect(o?.enabled, `plan-options=${JSON.stringify(o)}`).toBe(true);
   expect(precio('BASICO'), 'Basico del servidor').toBe(19900);
-  console.log(`F19 plan-options context=${o.context} current=${o.current} preselect=${o.preselect} BASICO=${precio('BASICO')} TODO=${precio('TODO')}`);
+  console.log(`F19 plan-options context=${o.context} current=${o.current} preselect=${o.preselect} BASICO=${precio('BASICO')} FULL=${precio('FULL')}`);
 
   await page.route('**/api/billing/status', async (route: any) => {
     const r = await route.fetch();

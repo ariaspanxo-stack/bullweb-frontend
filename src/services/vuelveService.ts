@@ -8,6 +8,7 @@ export interface VuelveConfig {
   couponPct:     number;
   couponDays:    number;
   couponMin:     number | null;
+  dailyPct:      number;        // tope diario, en % del cupo mensual
   couponId:      string | null;
 }
 
@@ -17,6 +18,7 @@ export interface VuelveEstado {
   config:            VuelveConfig;
   segmentos:         Record<number, VuelveSegmento>;
   uso:               { sent: number; limit: number; remaining: number };
+  tope?:             { diario: number; hoy: number }; // falta si el servidor es anterior al LOTE-VUELVE-TOPE
   enviados:          number;
   recibePedidos:     boolean;
   inactivosAnterior: boolean;

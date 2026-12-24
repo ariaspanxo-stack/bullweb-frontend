@@ -9,18 +9,20 @@ const DIAS = [15, 30, 60, 90] as const;
 const clp = (n: number) => '$' + Math.round(n).toLocaleString('es-CL');
 const clientes = (n: number) => `${n.toLocaleString('es-CL')} ${n === 1 ? 'cliente' : 'clientes'}`;
 
-interface Borrador { days: number; couponEnabled: boolean; couponPct: string; couponDays: string; couponMin: string; couponId: string }
+interface Borrador { days: number; couponEnabled: boolean; couponPct: string; couponDays: string; couponMin: string; dailyPct: string; couponId: string }
 const aBorrador = (c: VuelveConfig): Borrador => ({
-  days: c.days, couponEnabled: c.couponEnabled, couponPct: String(c.couponPct), couponDays: String(c.couponDays), couponMin: c.couponMin ? String(c.couponMin) : '', couponId: c.couponId ?? '',
+  days: c.days, couponEnabled: c.couponEnabled, couponPct: String(c.couponPct), couponDays: String(c.couponDays), couponMin: c.couponMin ? String(c.couponMin) : '', dailyPct: String(c.dailyPct ?? 20), couponId: c.couponId ?? '',
 });
 
-/** Error de los campos o los cambios listos para enviar. */
-function leer(b: Borrador): { error: string } | { patch: Partial<VuelveConfig> } {
+/** Error de los campos o los cambios listos para enviar. El tope diario solo viaja si el servidor lo conoce. */
+function leer(b: Borrador, conTope: boolean): { error: string } | { patch: Partial<VuelveConfig> } {
   const pct = Number(b.couponPct), dias = Number(b.couponDays), min = b.couponMin.trim() === '' ? null : Number(b.couponMin);
   if (!Number.isInteger(pct) || pct < 1 || pct > 100) return { error: 'El descuento va de 1 a 100 %' };
   if (!Number.isInteger(dias) || dias < 1 || dias > 60) return { error: 'La vigencia va de 1 a 60 días' };
   if (min !== null && (!Number.isInteger(min) || min < 0 || min > 10_000_000)) return { error: 'El monto mínimo debe ser un número entero, sin puntos' };
-  return { patch: { days: b.days, couponEnabled: b.couponEnabled, couponPct: pct, couponDays: dias, couponMin: min || null, couponId: b.couponId || null } };
+  const tope = Number(b.dailyPct);
+  if (conTope && (!Number.isInteger(tope) || tope < 1 || tope > 100)) return { error: 'El tope diario va de 1 a 100 %' };
+  return { patch: { ...(conTope && { dailyPct: tope }), days: b.days, couponEnabled: b.couponEnabled, couponPct: pct, couponDays: dias, couponMin: min || null, couponId: b.couponId || null } };
 }
 
 function Interruptor({ on, onChange, label, disabled, testId }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean; testId: string }) {
@@ -60,10 +62,11 @@ export function VuelveTab({ upsellUrl }: { upsellUrl: string }) {
   }, []);
   useEffect(() => { void cargar(); }, [cargar]);
 
+  const conTope = !!estado?.tope;
   // Vista previa con los cambios sin guardar
   useEffect(() => {
     if (!b) return;
-    const l = leer(b);
+    const l = leer(b, conTope);
     if ('error' in l) return;
     let vigente = true;
     const t = setTimeout(() => {
@@ -72,7 +75,7 @@ export function VuelveTab({ upsellUrl }: { upsellUrl: string }) {
         .catch((err: any) => { if (vigente) setPreviaError(err?.message ?? 'No se pudo cargar la vista previa'); });
     }, 400);
     return () => { vigente = false; clearTimeout(t); };
-  }, [b]);
+  }, [b, conTope]);
 
   if (!estado || !b) {
     return error ? (
@@ -84,13 +87,17 @@ export function VuelveTab({ upsellUrl }: { upsellUrl: string }) {
   }
 
   const cambiar = (p: Partial<Borrador>) => { setB({ ...b, ...p }); setAviso(null); setError(null); };
-  const leido = leer(b);
+  const leido = leer(b, conTope);
   const errorCampo = 'error' in leido ? leido.error : null;
   const sinGuardar = JSON.stringify(b) !== JSON.stringify(aBorrador(estado.config));
   const seg = estado.segmentos[b.days];
   const restan = estado.uso.remaining;
   const noAlcanza = seg.listos > restan;
-  const proximos = Math.min(seg.listos, Math.max(0, restan));
+  // Tope del dia con el porcentaje en pantalla: misma cuenta que el servidor (topeDiario)
+  const pctTope = Number(b.dailyPct);
+  const porDia = conTope && Number.isInteger(pctTope) && pctTope >= 1 && pctTope <= 100 ? Math.max(1, Math.floor((estado.uso.limit * pctTope) / 100)) : null;
+  const proximos = Math.min(seg.listos, Math.max(0, restan), porDia ?? Infinity);
+  const dias = porDia ? Math.ceil(Math.min(seg.listos, Math.max(0, restan)) / porDia) : 0;
   const elegido = estado.cupones.find((c) => c.id === b.couponId);
 
   const guardar = async (extra: Partial<VuelveConfig> = {}) => {
@@ -149,6 +156,19 @@ export function VuelveTab({ upsellUrl }: { upsellUrl: string }) {
             {seg.sinPermiso > 0 && ` ${seg.sinPermiso} no ${seg.sinPermiso === 1 ? 'quiere' : 'quieren'} recibir correos.`}
             {seg.yaEscritos > 0 && ` A ${seg.yaEscritos} ya se les escribió en los últimos 60 días.`}
           </p>
+          {conTope && (
+            <div className="mt-4">
+              <label className="block text-sm font-medium text-gray-700">Tope por día (% de los correos del mes)
+                <input type="number" inputMode="numeric" min={1} max={100} value={b.dailyPct} disabled={!puedeEditar} onChange={(e) => cambiar({ dailyPct: e.target.value })} className={`${CAMPO} mt-1.5 sm:max-w-[160px]`} data-testid="vuelve-tope" />
+              </label>
+              {porDia !== null && (
+                <p className="text-sm text-gray-600 mt-1.5" data-testid="vuelve-tope-texto">
+                  Hasta <strong>{porDia.toLocaleString('es-CL')}</strong> {porDia === 1 ? 'correo' : 'correos'} por día, de {estado.uso.limit.toLocaleString('es-CL')} al mes.
+                  {dias > 1 && ` El resto sale en los días siguientes: ${dias} días en total.`}
+                </p>
+              )}
+            </div>
+          )}
           {noAlcanza && (
             <div className="mt-3 bg-amber-50 border border-amber-200 rounded-xl p-4" data-testid="vuelve-cupo">
               <p className="text-sm font-semibold text-amber-900 flex items-center gap-2"><Mail className="h-4 w-4 shrink-0" />Los correos de este mes no alcanzan</p>

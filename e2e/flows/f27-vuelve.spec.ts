@@ -69,6 +69,18 @@ test('F27 Te extrañamos: interruptor, dias, cupon, vista previa, cupo y prueba'
     expect(psql(`SELECT concat_ws('|', settings->>'autoVuelveEnabled', settings->>'autoInactiveEnabled', settings->>'vuelveDays', settings->>'vuelveCouponPct', settings->>'vuelveCouponMin') FROM tenants WHERE id = '${TA}'`)).toBe('true|false|60|15|12000');
     await expect(previa.getByText('15% de descuento')).toBeVisible(); await shot(page, F, '02_encendida_con_cupon');
   });
+  await test.step('tope diario: 20 % por defecto, valida, reparte en dias y se guarda', async () => {
+    const tope = page.getByTestId('vuelve-tope'); const texto = page.getByTestId('vuelve-tope-texto');
+    await expect(tope).toHaveValue('20'); await expect(texto).toContainText('Hasta 200 correos por día, de 1.000 al mes');
+    await tope.fill('0'); await expect(page.getByTestId('vuelve-error')).toContainText('El tope diario va de 1 a 100'); await expect(page.getByTestId('vuelve-guardar')).toBeDisabled();
+    psql(`UPDATE tenants SET settings = settings || '{"emailMonthlyLimit": 10}'::jsonb WHERE id = '${TA}'`); await abrir();
+    await page.getByTestId('vuelve-dias-30').click(); await tope.fill('10'); await expect(texto).toContainText('Hasta 1 correo por día, de 10 al mes');
+    await expect(texto).toContainText(`${Math.min(10, base(30))} días en total`); await expect(page.getByTestId('vuelve-listos')).toContainText('1 recibiría');
+    await page.getByTestId('vuelve-guardar').click(); await expect(page.getByTestId('vuelve-aviso')).toContainText('Cambios guardados'); await abrir(); await expect(tope).toHaveValue('10');
+    expect(psql(`SELECT settings->>'vuelveDailyPct' FROM tenants WHERE id = '${TA}'`)).toBe('10');
+    await tope.scrollIntoViewIfNeeded(); await shot(page, F, '06_tope_diario');
+    psql(`UPDATE tenants SET settings = settings || '{"emailMonthlyLimit": 1000}'::jsonb WHERE id = '${TA}'`); await abrir();
+  });
   await test.step('prueba a mi correo', async () => {
     await page.getByTestId('vuelve-prueba').click(); await expect(page.getByTestId('vuelve-aviso')).toContainText(`Prueba enviada a ${creds().admin.email}`, { timeout: 30000 });
     expect(recibidos).toEqual([creds().admin.email]); expect(psql(`SELECT count(*) FROM campaign_logs WHERE "tenantId" = '${TA}' AND type = 'VUELVE'`)).toBe('0');

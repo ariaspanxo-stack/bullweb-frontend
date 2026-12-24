@@ -51,7 +51,7 @@ if (refPedida) process.env.E2E_BACKEND_REF = process.env.E2E_BACKEND_REF ?? refP
 if (env === 'local' && arbol) console.log('AVISO --arbol: el frontend se compila desde el arbol de trabajo (archivos sin commit y .env locales incluidos). No sirve como prueba de un commit; lo normal es --ref.');
 if (env === 'local' && sinMontaje) console.log('AVISO --sin-montaje: se reutiliza un montaje que ya corrio otros flujos. El estado que dejaron (stock, turnos, pedidos) se arrastra; el 26-11 F2 y F9 fallaron asi y pasaron con montaje limpio.');
 // LOTE 342: lo normal en local es un montaje limpio por flujo. Con mas de un flujo (o sin --flujo) este mismo script se llama una vez por flujo.
-const FLUJOS_LOCAL = ['F1', 'F2', 'F5', 'F8', 'F9', 'F10', 'F11', 'F12', 'F13', 'F15', 'F16', 'F17', 'F18', 'F22', 'F23', 'F24', 'F25', 'F26', 'F27']; // INTEGRACION-1218: F25 carta (antes F23 de LOTE-UX1-CARTA). LOTE UX2-QR: F24. LOTE UX2-POS: F23. LOTE 345-B: F17 Suscripcion y F18 /renovar. LOTE 345: F15 y F16 elegir plan (precondicion SQL, solo local)
+const FLUJOS_LOCAL = ['F1', 'F2', 'F5', 'F8', 'F9', 'F10', 'F11', 'F12', 'F13', 'F15', 'F16', 'F17', 'F18', 'F22', 'F23', 'F24', 'F25', 'F26', 'F27', 'F28']; // LOTE-ORIGEN: F28 origen del pedido, cobro y filtro. // INTEGRACION-1218: F25 carta (antes F23 de LOTE-UX1-CARTA). LOTE UX2-QR: F24. LOTE UX2-POS: F23. LOTE 345-B: F17 Suscripcion y F18 /renovar. LOTE 345: F15 y F16 elegir plan (precondicion SQL, solo local)
 const listaFlujos = (flujo ?? (env === 'local' ? FLUJOS_LOCAL.join('|') : 'F1|F5|F8|F9')).split('|').filter(Boolean);
 if (env === 'local' && !sinMontaje && !mantener && !bajar && listaFlujos.length > 1) {
   const resumenFlujos = [];

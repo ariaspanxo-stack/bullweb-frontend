@@ -124,7 +124,7 @@ function ActiveOrderCard({ order, lateThresholdMinutes = 20 }: { order: ActiveOr
   const isLate = mins > lateThresholdMinutes;
 
   return (
-    <div className={`border-2 ${config.border} ${config.bg} rounded-xl p-4 flex flex-col gap-3`}>
+    <div data-testid="orden-activa" className={`border-2 ${config.border} ${config.bg} rounded-xl p-4 flex flex-col gap-3`}>
 
       {/* Tipo + hora */}
       <div className="flex items-center justify-between">

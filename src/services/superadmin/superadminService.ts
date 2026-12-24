@@ -376,7 +376,18 @@ const superadminService = {
   // TAREA 331: campana de alertas de cartera
   getPortfolioAlerts: () => saFetch<PortfolioAlertsSA>('/superadmin/portfolio-alerts'),
   markPortfolioAlertsRead: () => saFetch<{ updated: number }>('/superadmin/portfolio-alerts/read', { method: 'POST' }),
+
+  // LOTE-RESEND-DOC: estado real de los correos (30 dias)
+  getEmailStatus: () => saFetch<EmailStatusSA>('/superadmin/email-status'),
 };
+
+// LOTE-RESEND-DOC
+export interface EmailKindSA { kind: string; total: number; delivered: number; bounced: number; complained: number; suppressed: number; failed: number; pending: number }
+export interface EmailProblemSA {
+  id: string; kind: string; toEmail: string | null; subject: string | null; status: string; detail: string | null;
+  statusAt: string | null; createdAt: string; tenantName: string | null;
+}
+export interface EmailStatusSA { ready: boolean; webhook: boolean; lastEventAt: string | null; kinds: EmailKindSA[]; problems: EmailProblemSA[] }
 
 // TAREA 331: alertas de cartera
 export interface PortfolioAlertSA {

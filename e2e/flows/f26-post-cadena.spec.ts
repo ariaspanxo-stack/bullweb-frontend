@@ -302,5 +302,37 @@ test('F26 subir documento: crear justificativo, subir el PDF desde el panel y ab
     await ver.click(); const abierto = await resp; expect(abierto.status(), 'abrir lo subido').toBe(200);
     const doc = await nueva; const blob = () => destino || (doc.isClosed() ? '' : doc.url()); await expect.poll(blob, { timeout: 15000 }).toMatch(/^blob:/);
     expect(await page.evaluate(async (u) => (await fetch(u)).text(), blob()), 'el panel abre el archivo subido').toBe(pdf.toString()); if (!doc.isClosed()) await doc.close();
+    // LOTE-RESEND-DOC: reemplazar el documento desde el panel
+    const refDoc = () => psql(`SELECT documento_url FROM attendance_justificativos WHERE descripcion = '${nota}'`); const antes = refDoc();
+    const cambiar = fila().getByRole('button', { name: 'Reemplazar' }); await expect(cambiar).toBeVisible(); expect((await cambiar.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await test.step('reemplazar: cancelar o elegir un tipo no permitido conserva el documento', async () => {
+      let s2 = page.waitForEvent('filechooser'); await cambiar.click(); await s2; await expect(cambiar).toBeVisible();
+      s2 = page.waitForEvent('filechooser'); await cambiar.click(); await (await s2).setFiles({ name: 'nota2.txt', mimeType: 'text/plain', buffer: Buffer.from('hola') });
+      await expect(page.getByText('Solo se permiten archivos PDF, JPG y PNG').first()).toBeVisible({ timeout: 70000 }); await expect(cambiar).toBeVisible(); expect(refDoc()).toBe(antes);
+    });
+    await test.step('reemplazar: queda el nuevo y el anterior ya no abre', async () => {
+      const s3 = page.waitForEvent('filechooser'); await cambiar.click(); await (await s3).setFiles({ name: 'nuevo.png', mimeType: 'image/png', buffer: Buffer.from('89504e470d0a1a0a', 'hex') });
+      await expect(page.getByText('Documento reemplazado')).toBeVisible({ timeout: 70000 }); const nuevo = refDoc();
+      expect(nuevo).toMatch(new RegExp(`^justificativos/${TA}/[0-9a-f-]{36}[.]png$`)); await expect(fila().getByRole('button', { name: 'Ver doc' })).toBeVisible(); await shot(page, F, '19_documento_reemplazado');
+      const t = await page.evaluate(() => { const s = JSON.stringify({ ...localStorage }); return (s.match(/eyJ[\w-]+\.[\w-]+\.[\w-]+/) ?? [''])[0]; });
+      const abre = async (r: string) => (await page.request.get(`/api/attendance/uploads/justificativos/${r.split('/').pop()}`, { headers: { Authorization: `Bearer ${t}` } })).status();
+      expect(await abre(nuevo), 'el nuevo abre').toBe(200); expect(await abre(antes), 'el anterior se borro').toBe(404);
+    });
   } finally { psql(`DELETE FROM attendance_justificativos WHERE descripcion = '${nota}'`); }
+});
+
+// LOTE-RESEND-DOC: pagina Correos del superadmin. Los datos del servidor los cubre la bateria (_rsd_test_local.js); aqui, que la pantalla los muestre.
+test('F26 superadmin Correos: contadores por tipo, rebotes y aviso cuando falta el webhook', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  await page.addInitScript((t) => localStorage.setItem('superadmin_token', t), `${b64({ alg: 'none' })}.${b64({ exp: Math.floor(Date.now() / 1000) + 3600 })}.x`);
+  const fila = { total: 0, delivered: 0, bounced: 0, complained: 0, suppressed: 0, failed: 0, pending: 0 };
+  let data: any = { ready: true, webhook: true, lastEventAt: new Date().toISOString(), kinds: [{ ...fila, kind: 'cobranza', total: 43, delivered: 40, bounced: 2, suppressed: 1 }, { ...fila, kind: 'campana', total: 17, delivered: 11, pending: 6 }],
+    problems: [{ id: 'a', kind: 'cobranza', toEmail: 'casilla@prueba.test', subject: 'Tu plan vence', status: 'bounced', detail: 'Permanent - casilla no existe', statusAt: new Date().toISOString(), createdAt: new Date().toISOString(), tenantName: 'Local de prueba' }] };
+  await page.route('**/api/superadmin/**', (r) => r.fulfill({ json: { success: true, data: r.request().url().includes('/email-status') ? data : {} } }));
+  await page.goto('/superadmin/correos'); await expect(page.getByRole('heading', { name: 'Correos', exact: true })).toBeVisible({ timeout: 70000 });
+  await expect(page.getByRole('row').filter({ hasText: 'Cobranza' }).first()).toContainText(/43\s*40\s*0\s*2\s*1/); await expect(page.getByRole('row').filter({ hasText: 'casilla@prueba.test' })).toContainText('Rebotado');
+  await expect(page.getByText('Los avisos de Resend no están configurados')).toHaveCount(0); await shot(page, F, '20_superadmin_correos');
+  data = { ready: false, webhook: false, lastEventAt: null, kinds: [], problems: [] }; await page.reload();
+  await expect(page.getByText('Los avisos de Resend no están configurados')).toBeVisible({ timeout: 70000 }); await expect(page.getByText('Sin rebotes en 30 días')).toBeVisible();
 });

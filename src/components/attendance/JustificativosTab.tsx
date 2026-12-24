@@ -103,11 +103,11 @@ export function JustificativosTab({ employees }: JustificativosTabProps) {
     onError: (err: any) => toast.error(err?.response?.data?.error ?? 'Error al actualizar'),
   });
 
-  const handleUpload = async (justId: string, file: File) => {
+  const handleUpload = async (justId: string, file: File, reemplaza: boolean) => {
     setUploadingId(justId);
     try {
       await attendanceService.uploadDocumento(justId, file);
-      toast.success('Documento subido');
+      toast.success(reemplaza ? 'Documento reemplazado' : 'Documento subido');
       qc.invalidateQueries({ queryKey: ['justificativos'] });
     } catch (err: any) {
       toast.error(err?.message ?? 'Error al subir documento');
@@ -122,9 +122,10 @@ export function JustificativosTab({ employees }: JustificativosTabProps) {
       .catch(() => toast.error('No se pudo abrir el documento'));
   };
 
-  const triggerUpload = (id: string) => { // LOTE-JUST-DOC: "Subiendo" parte al elegir el archivo; si se cancela el selector no queda pegado
+  const triggerUpload = (id: string, reemplaza = false) => { // LOTE-JUST-DOC: "Subiendo" parte al elegir el archivo; si se cancela el selector no queda pegado
     if (fileInputRef.current) {
       fileInputRef.current.dataset.justId = id;
+      fileInputRef.current.dataset.reemplaza = reemplaza ? '1' : ''; // LOTE-RESEND-DOC
       fileInputRef.current.click();
     }
   };
@@ -132,7 +133,7 @@ export function JustificativosTab({ employees }: JustificativosTabProps) {
   const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     const id   = fileInputRef.current?.dataset.justId;
-    if (file && id) handleUpload(id, file);
+    if (file && id) handleUpload(id, file, fileInputRef.current?.dataset.reemplaza === '1');
     e.target.value = '';
   };
 
@@ -339,21 +340,30 @@ export function JustificativosTab({ employees }: JustificativosTabProps) {
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    {j.documento_url ? (
-                      <button
-                        type="button"
-                        onClick={() => verDocumento(j.documento_url)}
-                        className="min-h-[44px] inline-flex items-center gap-1 text-xs text-slate-700 hover:text-slate-900 font-medium"
-                      >
-                        <Eye className="w-3 h-3" /> Ver doc
-                      </button>
+                    {uploadingId === j.id ? (
+                      <div className="flex items-center gap-1.5 text-xs text-gray-500">
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                        Subiendo…
+                      </div>
+                    ) : j.documento_url ? (
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => verDocumento(j.documento_url)}
+                          className="min-h-[44px] inline-flex items-center gap-1 text-xs text-slate-700 hover:text-slate-900 font-medium"
+                        >
+                          <Eye className="w-3 h-3" /> Ver doc
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => triggerUpload(j.id, true)}
+                          className="min-h-[44px] inline-flex items-center gap-1 text-xs text-gray-500 hover:text-slate-900 transition-colors"
+                          title="Subir otro archivo. El documento actual se borra."
+                        >
+                          <Upload className="w-3 h-3" /> Reemplazar
+                        </button>
+                      </div>
                     ) : (
-                      uploadingId === j.id ? (
-                        <div className="flex items-center gap-1.5 text-xs text-gray-500">
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                          Subiendo…
-                        </div>
-                      ) : (
                         <button
                           onClick={() => triggerUpload(j.id)}
                           className="min-h-[44px] inline-flex items-center gap-1 text-xs text-gray-400 hover:text-slate-700 transition-colors"
@@ -361,7 +371,6 @@ export function JustificativosTab({ employees }: JustificativosTabProps) {
                         >
                           <Paperclip className="w-3 h-3" /> Subir
                         </button>
-                      )
                     )}
                   </td>
                   <td className="px-4 py-3">

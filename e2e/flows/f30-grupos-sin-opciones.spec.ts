@@ -1,14 +1,14 @@
-// F29 (LOTE-GRUPOS, solo bullweb_test): grupo obligatorio sin opciones. Aviso al guardarlo en el panel, lista "Productos con problemas",
+// F30 (LOTE-GRUPOS, solo bullweb_test): grupo obligatorio sin opciones. Aviso al guardarlo en el panel, lista "Productos con problemas",
 // venta sin bloqueo en la carta (tambien si llegara un grupo vacio en la respuesta) y la lista desaparece al agregar una opcion.
 import { test, expect, shot, goto, loginPanel, api, creds, pausaApi } from '../lib/base';
 import { assertFlow, MARK, SANDBOX_SLUG } from '../lib/guard';
 
-const F = 'F29'; const AVISO = 'Este grupo no tiene opciones: tus clientes no podrán elegir nada';
+const F = 'F30'; const AVISO = 'Este grupo no tiene opciones: tus clientes no podrán elegir nada';
 test.beforeAll(() => assertFlow(F));
 
-test('F29 grupo obligatorio sin opciones: aviso, lista y venta sin bloqueo', async ({ page }) => {
+test('F30 grupo obligatorio sin opciones: aviso, lista y venta sin bloqueo', async ({ page }) => {
   test.setTimeout(300_000); page.setDefaultTimeout(75_000);
-  const grupo = `${MARK}F29-${Date.now().toString(36)}`;
+  const grupo = `${MARK}F30-${Date.now().toString(36)}`;
   await page.setViewportSize({ width: 1366, height: 768 });
   const token = await loginPanel(page, creds().admin);
   const menu = async () => { await pausaApi(); return (await (await page.request.get(`/api/public/menu?slug=${SANDBOX_SLUG}`)).json()).data.categories.flatMap((x: any) => x.products ?? []); };

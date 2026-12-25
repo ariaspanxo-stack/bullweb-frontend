@@ -347,7 +347,7 @@ test('F26 superadmin Gasto Gemini: por credencial, funcion y local, y vacio', as
   await page.route('**/api/superadmin/**', (r) => r.fulfill({ json: { success: true, data: r.request().url().includes('/gemini-usage') ? data : {} } }));
   await page.goto('/superadmin/gemini'); await expect(page.getByRole('heading', { name: 'Gasto Gemini', exact: true })).toBeVisible({ timeout: 70000 });
   await expect(page.getByText('US$ 4,00', { exact: true })).toBeVisible(); await expect(page.getByText('Aprox. $3.800 CLP')).toBeVisible(); await expect(page.getByText(/Registro desde el/)).toBeVisible();
-  const fila = (t: string, x: string) => page.getByTestId(t).getByRole('row').filter({ hasText: x });
+  const fila = (t: string, x: string) => page.getByTestId(t).locator('tbody tr').filter({ hasText: x });
   await expect(fila('gemini-credencial', '#a1b2c3')).toContainText(/US\$ 3,50\s*88 %\s*1\.230\s*3\s*1\.353\.000\s*30/); await expect(fila('gemini-credencial', '#d4e5f6')).toContainText('US$ 0,50');
   await expect(fila('gemini-funcion', 'Fotos')).toContainText('US$ 2,00'); await expect(fila('gemini-funcion', 'Copiloto')).toContainText('US$ 1,50'); await expect(fila('gemini-funcion', 'Importar carta')).toContainText('US$ 0,50');
   await expect(fila('gemini-local', 'Local Uno')).toContainText('US$ 2,00'); await expect(fila('gemini-local', 'Sin local (Superadmin)')).toContainText('US$ 0,50'); await shot(page, F, '21_superadmin_gemini');

@@ -13,6 +13,7 @@ import TableRequestAlert from '@/components/TableRequestAlert';
 import SuspendedOverlay from '@/components/SuspendedOverlay';
 import PaymentRequiredOverlay from '@/components/PaymentRequiredOverlay';
 import GraceBanner from '@/components/GraceBanner'; // TAREA 332
+import PrinterDownBanner from './PrinterDownBanner'; // LOTE-ALERTA-IMPRESORA
 import CrispChat from '@/components/CrispChat';
 import { toast } from 'react-hot-toast';
 import { cargarCuentaQrUnaVez } from '@/lib/qrOnlineCount'; // LOTE UX2-QR
@@ -149,6 +150,8 @@ export default function Layout() {
       <PaymentRequiredOverlay />
       {/* TAREA 332: aviso amarillo de gracia (plan vencido, aun sin bloqueo) */}
       <GraceBanner />
+      {/* LOTE-ALERTA-IMPRESORA: aviso rojo mientras una impresora del local no imprime */}
+      <PrinterDownBanner />
       {/* Banner de impersonación SuperAdmin */}
       <ImpersonateBanner />
       {/* Banner global de mantenimiento */}

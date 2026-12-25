@@ -9,7 +9,7 @@ import { Table, Thead, Tr, Th, Td } from '@/components/ui/superadmin/table';
 
 const TIPOS: Record<string, string> = {
   clave: 'Recuperar contraseña', bienvenida: 'Bienvenida', boleta: 'Boleta', cobranza: 'Cobranza', copiloto: 'Copiloto',
-  cartera: 'Alertas de cartera', campana: 'Campañas', fidelizacion: 'Fidelización automática', te_extranamos: 'Te extrañamos',
+  cartera: 'Alertas de cartera', impresora: 'Impresoras caídas', campana: 'Campañas', fidelizacion: 'Fidelización automática', te_extranamos: 'Te extrañamos',
   aviso_local: 'Avisos al local', pago: 'Pago recibido', alta: 'Cliente nuevo', reactivacion: 'Reactivación', prueba: 'Pruebas', otro: 'Otros',
 };
 const ESTADOS: Record<string, string> = { bounced: 'Rebotado', complained: 'Marcado como spam', suppressed: 'Bloqueado', failed: 'Falló' };

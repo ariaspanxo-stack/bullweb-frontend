@@ -135,6 +135,9 @@ export function useTableRequestAlerts() {
       if (data?.requestId) setPendingRequests(prev => prev.filter(r => r.requestId !== data.requestId));
     });
 
+    // LOTE-ALERTA-IMPRESORA: una impresora cayo o volvio; el banner del panel vuelve a consultar (sin abrir otro socket)
+    socket.on('printer.status', () => { window.dispatchEvent(new Event('bw:printer-status')); });
+
     socket.on('table_request', (data: Omit<TableRequest, 'id'>) => {
       const request: TableRequest = {
         ...data,

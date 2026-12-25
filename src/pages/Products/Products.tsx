@@ -38,6 +38,8 @@ import type {
   ModifierOptionFormData,
 } from '../../types/modifier.types';
 import ModifiersListTab from '../../components/modifiers/ModifiersListTab';
+import { ProductsWithProblems } from '../../components/modifiers/ProductsWithProblems';
+import { AVISO_GRUPO_SIN_OPCIONES, grupoSinOpciones } from '../../lib/modifierProblems';
 import ModifierGroupModal from '../../components/modifiers/ModifierGroupModal';
 import ModifierOptionModal from '../../components/modifiers/ModifierOptionModal';
 import { usePlan } from '@/hooks/usePlan';
@@ -138,6 +140,8 @@ const Products = () => {
           setProducts(prods);
           setCategories(cats);
           setStations(stts);
+          // LOTE-GRUPOS: los grupos se necesitan aqui para la lista "Productos con problemas"; sin ellos la pantalla sigue igual
+          api.modifiers.getAllGroups().then(setModifierGroups).catch(() => {});
           break;
         }
         case 'categorias': {
@@ -473,11 +477,13 @@ const Products = () => {
         setModifierGroups((prev) =>
           prev.map((g) => (g.id === editingModifierGroup.id ? updated : g))
         );
-        toast.success('Grupo de modificadores actualizado');
+        if (grupoSinOpciones(updated as ModifierGroup)) toast.warning(`Grupo guardado. ${AVISO_GRUPO_SIN_OPCIONES}`);
+        else toast.success('Grupo de modificadores actualizado');
       } else {
         const created = await api.modifiers.createGroup(data);
         setModifierGroups((prev) => [...prev, created]);
-        toast.success('Grupo de modificadores creado');
+        if (grupoSinOpciones(created as ModifierGroup)) toast.warning(`Grupo guardado. ${AVISO_GRUPO_SIN_OPCIONES}`);
+        else toast.success('Grupo de modificadores creado');
       }
       
       setIsModifierGroupModalOpen(false);
@@ -845,6 +851,9 @@ const Products = () => {
           modifierCount={modifierGroups.length}
           stationCount={stations.length}
         />
+        {(activeTab === 'productos' || activeTab === 'modificadores') && (
+          <ProductsWithProblems products={products} modifierGroups={modifierGroups} onAddOption={canManage ? handleAddModifierOption : undefined} />
+        )}
         {/* Tab Content */}
         {activeTab === 'productos' ? (
           <ProductsListTab

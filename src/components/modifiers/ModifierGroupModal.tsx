@@ -8,6 +8,7 @@ import type {
 } from '../../types/modifier.types';
 import type { Product } from '../../types/product.types';
 import { formatCurrency } from '../../lib/utils';
+import { AVISO_GRUPO_SIN_OPCIONES, grupoSinOpciones } from '../../lib/modifierProblems';
 
 interface ModifierGroupModalProps {
   isOpen: boolean;
@@ -379,6 +380,13 @@ export const ModifierGroupModal: React.FC<ModifierGroupModalProps> = ({
                 </div>
               </div>
             </div>
+
+            {/* LOTE-GRUPOS: obligatorio sin opciones. Avisa y deja guardar: las opciones se agregan despues de crear el grupo */}
+            {grupoSinOpciones({ ...formData, options: group?.options }) && (
+              <p role="note" data-testid="aviso-grupo-sin-opciones" className="text-sm font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                {AVISO_GRUPO_SIN_OPCIONES}. Guarda el grupo y agrégale opciones.
+              </p>
+            )}
 
             {/* Botones */}
             <div className="flex-wrap flex gap-3 pt-4">

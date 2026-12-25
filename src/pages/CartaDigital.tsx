@@ -52,6 +52,8 @@ interface Product {
   // activos vinculados. La UI debe tolerar campo ausente o vacío.
   modifierGroups?: ModifierGroup[];
 }
+// LOTE-GRUPOS: un grupo sin opciones no se muestra ni se exige, aunque sea obligatorio (misma regla que el servidor)
+const gruposElegibles = (p: Product): ModifierGroup[] => (p.modifierGroups ?? []).filter(g => (g.options ?? []).length > 0);
 interface Category {
   id: string;
   name: string;
@@ -2197,7 +2199,7 @@ export default function CartaDigital() {
       : null;
   const canOrder = orderingBlocked === null;
   // HOTFIX 304 (B5-03): producto con grupo obligatorio -> el "+" abre el selector en vez de agregar directo
-  const needsSelector = (p: Product) => (p.modifierGroups ?? []).some(g => g.required || g.minSelect > 0);
+  const needsSelector = (p: Product) => gruposElegibles(p).some(g => g.required || g.minSelect > 0);
 
   // Carga con retry automático (máx 2 veces, delay 2s)
   useEffect(() => {
@@ -3001,7 +3003,7 @@ export default function CartaDigital() {
         // HOTFIX #233 (F3) — resetea también el selector de modifiers al cerrar
         const resetAndClose = () => { setSelected(null); setModalQty(1); setSelectedModOptions({}); setItemNote(''); setModsError(null); };
         // Grupos del producto presente (tolera campo ausente)
-        const modGroups = selected.modifierGroups ?? [];
+        const modGroups = gruposElegibles(selected);
         // Valida required/minSelect por grupo; devuelve el primer mensaje de error
         // LOTE-UX1-CARTA (#4): devuelve tambien el grupo que falta, para llevar al cliente hasta el
         const validateGroups = (): { msg: string; groupId: string } | null => {
@@ -3096,9 +3098,9 @@ export default function CartaDigital() {
                 )}
 
                 {/* ── HOTFIX #233 (F3) — Selector de modificadores ── */}
-                {(selected.modifierGroups?.length ?? 0) > 0 && (
+                {modGroups.length > 0 && (
                   <div className="mt-5 space-y-5 text-left">
-                    {selected.modifierGroups!.map(g => {
+                    {modGroups.map(g => {
                       const selCount = selectedModOptions[g.id]?.length ?? 0;
                       const atMax = selCount >= Math.max(1, g.maxSelect);
                       return (

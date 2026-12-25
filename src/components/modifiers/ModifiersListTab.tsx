@@ -3,6 +3,7 @@ import { PlusIcon, PencilIcon, ChevronRight, ChevronDown } from 'lucide-react';
 import type { ModifierGroup } from '../../types/modifier.types';
 import type { Product } from '../../types/product.types';
 import { formatCurrency } from '../../lib/utils';
+import { AVISO_GRUPO_SIN_OPCIONES, grupoSinOpciones } from '../../lib/modifierProblems';
 import { BTN_ICON, BTN_OUTLINE, BTN_PRIMARY, CARD, SUBTITLE, TITLE, TrashButton } from '../products/productsUi';
 
 interface ModifiersListTabProps {
@@ -123,10 +124,10 @@ export const ModifiersListTab: React.FC<ModifiersListTabProps> = ({
                       <p className="text-xs text-[#64748B] ml-8">
                         {group.options.length} opción{group.options.length !== 1 ? 'es' : ''}
                       </p>
-                      {/* HOTFIX 291: obligatorio sin opciones activas no se ofrece al vender (ni bloquea) */}
-                      {group.isRequired && group.options.filter((o) => o.status === 'active').length === 0 && (
+                      {/* HOTFIX 291: obligatorio sin opciones activas no se ofrece al vender (ni bloquea). LOTE-GRUPOS: tambien con minimo sin la marca de obligatorio */}
+                      {grupoSinOpciones(group) && (
                         <p className="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1 ml-8 mt-1 inline-block" role="note">
-                          Este grupo no tiene opciones y no se mostrará al vender
+                          {AVISO_GRUPO_SIN_OPCIONES}
                         </p>
                       )}
                     </div>

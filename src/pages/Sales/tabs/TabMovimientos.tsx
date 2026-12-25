@@ -75,8 +75,8 @@ export const TabMovimientos = () => {
         'Tipo':        'Cierre de caja',
         'Descripción': `Caja: ${s.cash_register?.name ?? '—'}`,
         'Usuario':     s.closedBy?.name ?? '—',
-        'Monto (CLP)': Number(s.closingCash ?? 0),
-        'Monto fmt':   clp(Number(s.closingCash ?? 0)),
+        'Monto (CLP)': s.closingCash == null ? 'Sin conteo' : Number(s.closingCash), // HOTFIX-ARQUEO
+        'Monto fmt':   s.closingCash == null ? 'Sin conteo' : clp(Number(s.closingCash)),
       });
       return out;
     });
@@ -123,7 +123,7 @@ export const TabMovimientos = () => {
           id:     `${sessionId}-close`,
           type:   'CLOSE',
           amount: Number(session.closingCash ?? 0),
-          reason: session.notes ?? undefined,
+          reason: session.closingCash == null ? ['Cierre sin conteo', session.notes].filter(Boolean).join('. ') : session.notes ?? undefined, // HOTFIX-ARQUEO
           user:   session.closedBy?.name ?? session.closedById ?? '—',
           time:   session.closedAt,
         });

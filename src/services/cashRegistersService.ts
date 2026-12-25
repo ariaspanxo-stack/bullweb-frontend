@@ -187,7 +187,7 @@ export const cashRegistersService = {
     return data; // HOTFIX 299: api ya desenvuelve { success, data }
   },
 
-  async closeSession(registerId: string, payload: { closingCash: number; notes?: string; closingByMethod?: Record<string, number>; expectedCash?: number; justification?: string }): Promise<{ session: CashSession; snapshot: CloseSessionSnapshot }> {
+  async closeSession(registerId: string, payload: { closingCash?: number; /* HOTFIX-ARQUEO: ausente = sin conteo */ notes?: string; closingByMethod?: Record<string, number>; expectedCash?: number; justification?: string }): Promise<{ session: CashSession; snapshot: CloseSessionSnapshot }> {
     const { data } = await api.post<{ session: CashSession; snapshot: CloseSessionSnapshot }>(`/cash-registers/${registerId}/close`, payload);
     return data; // HOTFIX 299: api ya desenvuelve { success, data }
   },

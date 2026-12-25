@@ -149,15 +149,15 @@ test('F23 aviso QR con modificadores', async ({ page }) => {
   }
 });
 
-test('F23 cierre de caja: arqueo a ciegas, justificacion a la vista y sin segundo dialogo', async ({ page }) => {
+test('F23 cierre de caja: esperado visible sin conteo, justificacion a la vista y sin segundo dialogo', async ({ page }) => {
   const c = creds();
   await page.setViewportSize({ width: 1366, height: 768 });
   await loginPanel(page, c.admin);
   await turnoAbierto(page);
   await page.getByRole('button', { name: 'Cerrar turno' }).first().click();
-  await expect(page.getByTestId('arqueo-esperado-oculto')).toBeVisible({ timeout: 30000 });
-  await expect(page.getByTestId('arqueo-esperado')).toHaveCount(0);
-  await shot(page, F, '05_arqueo_a_ciegas');
+  await expect(page.getByTestId('arqueo-esperado')).toBeVisible({ timeout: 30000 }); // HOTFIX-ARQUEO: el modo a ciegas viene apagado
+  await expect(page.getByTestId('arqueo-esperado-oculto')).toHaveCount(0);
+  await shot(page, F, '05_arqueo_sin_conteo');
   const conteo = page.getByPlaceholder('0', { exact: true }).last();
   await conteo.fill('999999');
   await expect(page.getByTestId('arqueo-esperado')).toBeVisible();

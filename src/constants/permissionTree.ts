@@ -42,6 +42,29 @@ export const PERMISSION_TREE: PermModule[] = [
     ],
   },
   {
+    module: '💰 Caja', // HOTFIX-ARQUEO: antes "Caja y Arqueos", al final de la lista
+    icon: 'DollarSign',
+    color: '#f59e0b',
+    sections: [
+      {
+        label: 'Operación',
+        permissions: [
+          { key: 'cash.view',  label: 'Ver arqueos de caja' },
+          { key: 'cash.open',  label: 'Abrir turno de caja' },
+          { key: 'cash.close', label: 'Cerrar turno de caja' },
+          { key: 'cash.view_expected', label: 'Ver efectivo esperado antes del conteo' }, // LOTE-CAJERO-PERM
+        ],
+      },
+      {
+        label: 'Administración',
+        permissions: [
+          { key: 'cash.export',  label: 'Exportar arqueos' },
+          { key: 'cash.manage',  label: 'Administrar cajas' },
+        ],
+      },
+    ],
+  },
+  {
     module: '🪑 Mesas',
     icon: 'LayoutGrid',
     color: '#6366f1',
@@ -248,29 +271,6 @@ export const PERMISSION_TREE: PermModule[] = [
     ],
   },
   // ── Módulos nuevos ─────────────────────────────────────────────────────────
-  {
-    module: '💰 Caja y Arqueos',
-    icon: 'DollarSign',
-    color: '#f59e0b',
-    sections: [
-      {
-        label: 'Operación',
-        permissions: [
-          { key: 'cash.view',  label: 'Ver arqueos de caja' },
-          { key: 'cash.open',  label: 'Abrir turno de caja' },
-          { key: 'cash.close', label: 'Cerrar turno de caja' },
-          { key: 'cash.view_expected', label: 'Ver efectivo esperado antes del conteo' }, // LOTE-CAJERO-PERM
-        ],
-      },
-      {
-        label: 'Administración',
-        permissions: [
-          { key: 'cash.export',  label: 'Exportar arqueos' },
-          { key: 'cash.manage',  label: 'Administrar cajas' },
-        ],
-      },
-    ],
-  },
   {
     module: '💸 Movimientos de Caja',
     icon: 'ArrowLeftRight',

@@ -46,46 +46,52 @@ async function ventaMixta(page: Page, token: string) {
   return { sec, debito: Math.round(Number(c.byMethod.find((m: any) => /^d.bito/i.test(m.method)).total)) };
 }
 
-test('F26 arqueo a ciegas completo: POS, Cajas y Ventas > Arqueos', async ({ page }) => {
-  test.setTimeout(300_000);
+// HOTFIX-ARQUEO (25-12): con el ajuste apagado (por defecto) nadie escribe su conteo para ver ni para cerrar, tampoco el Cajero.
+test('F26 arqueo a ciegas apagado: Administrador y Cajero ven todo sin conteo en POS, Cajas y Arqueos, y el Cajero cierra sin conteo', async ({ page, browser, violations }) => {
+  test.setTimeout(400_000);
+  psql(`UPDATE tenants SET settings = settings - 'arqueoACiegas' WHERE id = '${TA}'`);
   await page.setViewportSize({ width: 1366, height: 768 });
   const token = await loginPanel(page, creds().admin);
   await turnoAbierto(page);
   const { sec } = await ventaMixta(page, token);
-  test.info().annotations.push({ type: 'observacion', description: JSON.stringify(sec) });
-  const revisar = async (z: Locator, debe: boolean, donde: string) => { for (const [k, n] of Object.entries(sec)) expect(await visto(z, n), `${donde}: ${k} ${n} ${debe ? 'visible' : 'oculto'}`).toBe(debe); };
+  const revisar = async (z: Locator, claves: string[], donde: string) => { for (const k of claves) if (sec[k]) expect(await visto(z, sec[k]), `${donde}: ${k} ${sec[k]} visible`).toBe(true); };
+  const rol = psql(`SELECT "roleId" FROM users WHERE "tenantId"::text = '${TA}' AND lower(email) = lower('${creds().cajero.email}') LIMIT 1`);
+  psql(`DROP TABLE IF EXISTS _bkf26_off; CREATE TABLE _bkf26_off AS SELECT id, permissions FROM roles WHERE id = '${rol}'`);
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } }); await guardContext(ctx, violations); const caj = await ctx.newPage();
+  try {
+    psql(`UPDATE roles SET permissions = '["pos.access","pos.mesas","pos.mostrador","pos.create_order","pos.cobrar","tables.view","menu.view","cash.view","cash.open","cash.close","sales.view","sales.today"]' WHERE id = '${rol}'; DELETE FROM admin_permissions WHERE "roleId" = '${rol}' AND module = 'cash' AND action = 'view_expected'`);
+    await esperarCupoGuarda('login cajero sin permiso'); await loginPanel(caj, creds().cajero);
+    for (const [p, quien] of [[page, 'Administrador'], [caj, 'Cajero']] as const) {
+      await test.step(`${quien}: Ventas > Arqueos y Cajas`, async () => {
+        await esperarCupoGuarda(quien);
+        await goto(p, '/sales'); await p.getByRole('button', { name: 'Arqueos de Caja', exact: true }).click({ timeout: 70000 }); await expect(p.getByTestId('arqueos-esperado')).toBeVisible({ timeout: 70000 });
+        const z = p.locator('div.border-l').filter({ hasText: 'Segun Sistema' }).last(); await revisar(z, Object.keys(sec), `${quien} Arqueos`);
+        await expect(p.getByText('Oculto', { exact: true })).toHaveCount(0); await expect(p.getByTestId('arqueos-esperado-oculto')).toHaveCount(0); await expect(z.getByText('Diferencia efectivo')).toHaveCount(0); await expect(z.getByRole('button', { name: 'Confirmar Arqueo' })).toBeEnabled(); await shot(p, F, `01_arqueos_sin_conteo_${quien}`);
+        await z.locator('input[type=number]').first().fill(String(sec.esperado)); await expect(z.getByText('Cuadre', { exact: true })).toBeVisible();
+        await goto(p, '/cash-registers'); await p.getByTitle('Cerrar sesión').first().click({ timeout: 70000 }); await expect(p.getByTestId('cajas-arqueo-esperado')).toBeVisible({ timeout: 70000 });
+        const m = p.locator('div.fixed').filter({ hasText: 'Cuadre de caja' }).last(); await revisar(m, ['apertura', 'ventas_efectivo', 'esperado'], `${quien} Cajas`); await expect(m.getByRole('button', { name: 'Cerrar sesión' })).toBeEnabled(); await shot(p, F, `02_cajas_sin_conteo_${quien}`); await m.getByRole('button', { name: 'Cancelar' }).click();
+      });
+    }
+    await test.step('Cajero: POS muestra todo y cierra sin conteo', async () => {
+      await esperarCupoGuarda('pos'); await goto(caj, '/restaurant'); await caj.getByRole('button', { name: 'Mostrador' }).click({ timeout: 70000 }); await caj.getByRole('button', { name: 'Cerrar turno' }).first().click({ timeout: 70000 });
+      const m = caj.locator('div.fixed').filter({ hasText: 'Cierre de turno' }).last(); await expect(caj.getByTestId('arqueo-esperado')).toBeVisible({ timeout: 70000 }); await expect(caj.getByTestId('arqueo-kpis')).toBeVisible(); await revisar(m, Object.keys(sec), 'Cajero POS'); await shot(caj, F, '03_pos_sin_conteo');
+      const ses = psql(`SELECT id FROM cash_sessions WHERE "tenantId" = '${TA}' AND status = 'OPEN' AND "deletedAt" IS NULL ORDER BY "openedAt" DESC LIMIT 1`);
+      const b = caj.locator('button[form="close-shift-form"]'); await expect(b).toBeEnabled(); await b.click(); await expect(caj.getByText('Turno cerrado', { exact: true })).toBeVisible({ timeout: 70000 }); await expect(caj.getByText('Sin conteo', { exact: true })).toBeVisible(); await shot(caj, F, '04_cerrado_sin_conteo');
+      expect(psql(`SELECT status || '|' || ("closingCash" IS NULL) || '|' || (difference IS NULL) || '|' || "snapshotExpectedCash"::int FROM cash_sessions WHERE id = '${ses}'`)).toBe(`CLOSED|true|true|${sec.esperado}`);
+    });
+  } finally { psql(`UPDATE roles r SET permissions = b.permissions FROM _bkf26_off b WHERE b.id = r.id; DROP TABLE _bkf26_off`); await ctx.close(); }
+});
 
-  await test.step('POS: modal Cierre de turno', async () => {
-    await page.reload(); await page.getByRole('button', { name: 'Cerrar turno' }).first().click();
-    const m = page.locator('div.fixed').filter({ hasText: 'Cierre de turno' }).last();
-    await expect(page.getByTestId('arqueo-esperado-oculto')).toBeVisible({ timeout: 30000 });
-    await revisar(m, false, 'POS antes'); await shot(page, F, '01_pos_a_ciegas');
-    const conteo = page.getByPlaceholder('0', { exact: true }).last();
-    await conteo.fill(String(sec.esperado)); await expect(page.getByTestId('arqueo-kpis')).toBeVisible();
-    await revisar(m, true, 'POS despues'); await m.getByText('Resumen del turno').scrollIntoViewIfNeeded(); await shot(page, F, '02_pos_con_conteo');
-    await conteo.fill(''); await expect(page.getByTestId('arqueo-esperado-oculto')).toBeVisible(); await revisar(m, false, 'POS conteo borrado');
-    await m.getByRole('button', { name: 'Cancelar' }).click();
-  });
-  await test.step('Cajas: modal Cerrar sesion', async () => {
-    await goto(page, '/cash-registers'); await page.getByTitle('Cerrar sesión').first().click();
-    await expect(page.getByTestId('cajas-arqueo-oculto')).toBeVisible({ timeout: 30000 });
-    const m = page.locator('div.fixed').filter({ hasText: 'Cuadre de caja' }).last();
-    await revisar(m, false, 'Cajas antes'); await expect(m.getByRole('button', { name: 'Cerrar sesión' })).toBeDisabled(); await shot(page, F, '03_cajas_a_ciegas');
-    await m.locator('input[type=number]').fill(String(sec.esperado)); await expect(page.getByTestId('cajas-arqueo-esperado')).toBeVisible();
-    // esta pantalla nunca mostro el total de ventas ni las propinas: se revisan los demas
-    for (const k of ['apertura', 'ventas_efectivo', 'esperado']) if (sec[k]) expect(await visto(m, sec[k]), `Cajas despues: ${k}`).toBe(true);
-    await shot(page, F, '04_cajas_con_conteo'); await m.getByRole('button', { name: 'Cancelar' }).click();
-  });
-  await test.step('Ventas > Arqueos: turno abierto', async () => {
-    await goto(page, '/sales'); await page.getByRole('button', { name: 'Arqueos de Caja', exact: true }).click();
-    await expect(page.getByTestId('arqueos-esperado-oculto')).toBeVisible({ timeout: 30000 });
-    const p = page.locator('div.border-l').filter({ hasText: 'Segun Sistema' }).last();
-    await revisar(p, false, 'Arqueos antes'); await expect(page.getByText('Oculto', { exact: true })).toHaveCount(2);
-    await expect(p.getByText('Diferencia efectivo')).toHaveCount(0); await expect(p.getByRole('button', { name: /Confirmar/ })).toBeDisabled();
-    await shot(page, F, '05_arqueos_a_ciegas');
-    await p.locator('input[type=number]').first().fill(String(sec.esperado)); await expect(page.getByTestId('arqueos-esperado')).toBeVisible();
-    await revisar(p, true, 'Arqueos despues'); await expect(p.getByText('Cuadre', { exact: true })).toBeVisible(); await shot(page, F, '06_arqueos_con_conteo');
-  });
+test('F26 ajuste Arqueo a ciegas en Config > Local y categoria Caja en el editor de roles', async ({ page }) => {
+  psql(`UPDATE tenants SET settings = settings - 'arqueoACiegas' WHERE id = '${TA}'`);
+  await page.setViewportSize({ width: 1366, height: 768 }); await loginPanel(page, creds().admin);
+  try {
+    await goto(page, '/settings/local'); const sw = page.getByTestId('local-arqueo-ciegas'); await expect(sw).toBeEnabled({ timeout: 30000 }); await expect(sw).toHaveAttribute('aria-checked', 'false');
+    await sw.click(); await expect(sw).toHaveAttribute('aria-checked', 'true'); await expect.poll(() => psql(`SELECT settings->>'arqueoACiegas' FROM tenants WHERE id = '${TA}'`)).toBe('true'); await expect(sw).toBeEnabled(); await shot(page, F, '05_ajuste_local');
+    await sw.click(); await expect(sw).toHaveAttribute('aria-checked', 'false'); await expect.poll(() => psql(`SELECT settings->>'arqueoACiegas' FROM tenants WHERE id = '${TA}'`)).toBe('false');
+    await goto(page, '/admin/roles'); await page.getByText('Cajero', { exact: true }).first().click(); await expect(page.getByText('💰 Caja', { exact: true })).toBeVisible({ timeout: 30000 });
+    const perm = page.getByText('Ver efectivo esperado antes del conteo').first(); await perm.scrollIntoViewIfNeeded(); await expect(perm).toBeVisible(); await shot(page, F, '06_roles_categoria_caja');
+  } finally { psql(`UPDATE tenants SET settings = settings - 'arqueoACiegas' WHERE id = '${TA}'`); }
 });
 
 test('F26 impresion vencida: aviso en el POS, Vencida en Impresoras, Reintentar y plazo configurable', async ({ page }) => {
@@ -168,6 +174,7 @@ test('F26 Cajero: efectivo oculto en arqueo parcial, Exportar, /caja, Movimiento
   const revisar = async (z: Locator, claves: string[], debe: boolean, donde: string) => { for (const k of claves) if (sec[k]) expect(await visto(z, sec[k]), `${donde}: ${k} ${sec[k]} ${debe ? 'visible' : 'oculto'}`).toBe(debe); };
   const todas = Object.keys(sec);
   try {
+    psql(`UPDATE tenants SET settings = jsonb_set(COALESCE(settings, '{}'::jsonb), '{arqueoACiegas}', 'true'::jsonb) WHERE id = '${TA}'`); // HOTFIX-ARQUEO: esta prueba es del modo a ciegas encendido
     if (activas) psql(`UPDATE printers SET is_active = false WHERE id::text IN (${activas})`);
     psql(`INSERT INTO print_agents (id, name, api_key, "tenantId") VALUES ('${AG}', 'F26 caja', 'f26-agente-caja', '${TA}'); INSERT INTO printers (id, name, type, agent_id, "tenantId") VALUES ('${PR}', 'F26 Caja', 'receipt', '${AG}', '${TA}')`);
     dar('sales.today'); // la plantilla actual lo trae; la copia local del rol es anterior
@@ -186,7 +193,7 @@ test('F26 Cajero: efectivo oculto en arqueo parcial, Exportar, /caja, Movimiento
         const fila = p.locator('tbody tr').filter({ hasText: 'Abierto' }).first(); await expect(fila).toBeVisible({ timeout: 70000 }); await fila.click(); await expect(p.getByText('Apertura de caja').first()).toBeVisible({ timeout: 70000 });
         for (const z of [fila, p.locator('tbody tr').filter({ hasText: 'Apertura de caja' }).first()]) await revisar(z, debe ? ['apertura'] : todas, debe, `${quien} Movimientos`); await expect(p.getByText('No incluye el turno abierto')).toHaveCount(debe ? 0 : 1); await shot(p, F, `12_movimientos_${quien}`);
         const mov = await excel(p, /Exportar Excel/); if (sec.apertura) expect(enExcel(mov, sec.apertura), `${quien} Excel de Movimientos`).toBe(debe);
-        await p.getByRole('button', { name: 'Arqueos de Caja', exact: true }).click(); await expect(p.getByTestId('arqueos-esperado-oculto')).toBeVisible({ timeout: 70000 });
+        await p.getByRole('button', { name: 'Arqueos de Caja', exact: true }).click(); await expect(p.getByTestId(debe ? 'arqueos-esperado' : 'arqueos-esperado-oculto')).toBeVisible({ timeout: 70000 });
         const x = await excel(p, /^Exportar$/); for (const k of ['ventas_efectivo', 'propinas_efectivo', 'esperado']) expect(enExcel(x, sec[k]), `${quien} Excel de Arqueos: ${k}`).toBe(debe); expect(enExcel(x, debito), `${quien} Excel: debito`).toBe(true);
         const t = await ticket(p); for (const k of todas) expect(enTicket(t, sec[k]), `${quien} ticket: ${k}`).toBe(debe); expect(enTicket(t, debito), `${quien} ticket: debito`).toBe(true); expect(/Oculto/.test(t)).toBe(!debe);
         if (!debe) { // con el conteo escrito el Cajero ve lo mismo que el Administrador
@@ -200,7 +207,7 @@ test('F26 Cajero: efectivo oculto en arqueo parcial, Exportar, /caja, Movimiento
         const cx = await excel(p, /Exportar|Excel/); if (sec.apertura) expect(enExcel(cx, sec.apertura), `${quien} Excel de Cajas`).toBe(debe);
       });
     }
-  } finally { limpiar(); psql(`UPDATE roles r SET permissions = b.permissions FROM _bkf26_rol b WHERE b.id = r.id; DROP TABLE _bkf26_rol`); await ctx.close(); }
+  } finally { psql(`UPDATE tenants SET settings = settings - 'arqueoACiegas' WHERE id = '${TA}'`); limpiar(); psql(`UPDATE roles r SET permissions = b.permissions FROM _bkf26_rol b WHERE b.id = r.id; DROP TABLE _bkf26_rol`); await ctx.close(); }
 });
 
 // LOTE-CAJERO-PERM: la regla es el permiso cash.view_expected, no el nombre del rol, y el servidor no envia los campos.
@@ -220,6 +227,7 @@ test('F26 permiso cash.view_expected: un rol sin el permiso no recibe el efectiv
   const modal = () => p.locator('div.fixed').filter({ hasText: 'Cierre de turno' }).last();
   const revisar = async (z: Locator, debe: boolean, donde: string) => { for (const [k, n] of Object.entries(sec)) expect(await visto(z, n), `${donde}: ${k} ${n} ${debe ? 'visible' : 'oculto'}`).toBe(debe); };
   try {
+    psql(`UPDATE tenants SET settings = jsonb_set(COALESCE(settings, '{}'::jsonb), '{arqueoACiegas}', 'true'::jsonb) WHERE id = '${TA}'`);
     psql(`UPDATE roles SET name = 'Caja 1', permissions = '["pos.access","pos.mesas","pos.mostrador","pos.create_order","pos.cobrar","tables.view","menu.view","cash.view","cash.open","cash.close","sales.view","sales.today"]' WHERE id = '${rol}'`);
     psql(`DELETE FROM admin_permissions WHERE "roleId" = '${rol}' AND module = 'cash' AND action = 'view_expected'`);
     await esperarCupoGuarda('login Caja 1'); await loginPanel(p, creds().cajero);
@@ -244,7 +252,7 @@ test('F26 permiso cash.view_expected: un rol sin el permiso no recibe el efectiv
       psql(`UPDATE roles SET name = 'Cajero', permissions = permissions || '["cash.view_expected"]' WHERE id = '${rol}'`); await esperarCupoGuarda('con permiso');
       await goto(p, '/caja'); const ap = p.getByTestId('caja-apertura'); await expect(ap).toBeVisible({ timeout: 70000 }); await expect(ap).not.toHaveText(/oculta/); if (sec.apertura) expect(await visto(ap, sec.apertura)).toBe(true); await shot(p, F, '16_con_permiso');
     });
-  } finally { psql(`UPDATE roles r SET name = b.name, permissions = b.permissions FROM _bkf26_perm b WHERE b.id = r.id; DROP TABLE _bkf26_perm`); await ctx.close(); }
+  } finally { psql(`UPDATE tenants SET settings = settings - 'arqueoACiegas' WHERE id = '${TA}'`); psql(`UPDATE roles r SET name = b.name, permissions = b.permissions FROM _bkf26_perm b WHERE b.id = r.id; DROP TABLE _bkf26_perm`); await ctx.close(); }
 });
 
 test('F26 Ver doc: el justificativo abre su documento con la sesion, sin 401', async ({ page }) => {

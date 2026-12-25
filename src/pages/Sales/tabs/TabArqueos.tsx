@@ -191,8 +191,9 @@ export const TabArqueos = () => {
   // Sesion cerrada: se lee session.difference (no se recalcula). Sesion abierta: vista previa con la
   // misma formula del backend, sobre lo declarado en Efectivo.
   const efectivoDeclarado: number = parseFloat(userAmounts['Efectivo'] ?? '') || 0;
-  // LOTE-POST-CADENA: turno abierto sin conteo de efectivo escrito = arqueo a ciegas
-  const ciego: boolean = isActiveSelected && ((userAmounts['Efectivo'] ?? '').trim() === '' || sinEfectivo(cuadre ?? selectedSession));
+  // HOTFIX-ARQUEO: a ciegas solo si el servidor no envio el efectivo; sin conteo escrito no hay diferencia y el cierre va sin conteo
+  const ciego: boolean = isActiveSelected && sinEfectivo(cuadre ?? selectedSession);
+  const sinConteo: boolean = isActiveSelected && (userAmounts['Efectivo'] ?? '').trim() === '';
   const oculto = <span className="text-xs font-normal text-slate-500 text-right">{OCULTO_HASTA_CONTAR}</span>;
   const closedDifference: number | null =
     selectedSession?.difference != null && !isNaN(Number(selectedSession.difference))
@@ -201,7 +202,7 @@ export const TabArqueos = () => {
   const diferencia: number = isActiveSelected
     ? Math.round(efectivoDeclarado - expectedCash)
     : (closedDifference ?? 0);
-  const diffAbsLarge = !ciego && Math.abs(diferencia) > DIFF_THRESHOLD && !isNaN(diferencia);
+  const diffAbsLarge = !ciego && !sinConteo && Math.abs(diferencia) > DIFF_THRESHOLD && !isNaN(diferencia);
   const fmtDiff = (d: number) => (d === 0 ? 'Cuadre' : `${d > 0 ? '+' : '-'}${fmt(Math.abs(d))}`);
   const needsJustification = diffAbsLarge && justification.trim().length < 5;
 
@@ -264,7 +265,7 @@ export const TabArqueos = () => {
     mutationFn: () =>
       // HOTFIX 299: closingCash = efectivo contado; closingByMethod = declarado por medio; esperado = efectivo esperado
       cashRegistersService.closeSession(registerId!, {
-        closingCash: efectivoDeclarado,
+        closingCash: sinConteo ? undefined : efectivoDeclarado,
         notes: comment || undefined,
         closingByMethod: buildClosingByMethod(),
         expectedCash,
@@ -286,7 +287,7 @@ export const TabArqueos = () => {
   // HOTFIX 271 — imprimir arqueo en la impresora de caja (la de pre-cuenta); sin impresora el backend avisa
   const printArqueoMutation = useMutation({
     mutationFn: (sessionId: string) => cashRegistersService.printArqueo(
-      sessionId, isActiveSelected && sessionId === selectedSession?.id && !ciego ? efectivoDeclarado : null),
+      sessionId, isActiveSelected && sessionId === selectedSession?.id && !ciego && !sinConteo ? efectivoDeclarado : null),
     onSuccess: (r: any) => toast.success(`${r?.partial ? 'Arqueo parcial' : 'Arqueo'} enviado a ${r?.printer ?? 'la impresora'}.`),
     onError: (e: any) => toast.error(e?.data?.error ?? e?.response?.data?.error ?? e?.message ?? 'No se pudo imprimir el arqueo'),
   });
@@ -343,8 +344,8 @@ export const TabArqueos = () => {
       Metodo: 'EFECTIVO esperado vs contado',
       Transacciones: '',
       'Sistema (CLP)': tapar ? OCULTO : isActiveSelected ? expectedCash : ((selectedSession as any)?.snapshotExpectedCash ?? ''),
-      'Usuario (CLP)': tapar ? '' : isActiveSelected ? efectivoDeclarado : (selectedSession?.closingCash ?? ''),
-      'Diferencia (CLP)': tapar ? OCULTO : isActiveSelected ? diferencia : (closedDifference ?? ''),
+      'Usuario (CLP)': tapar || sinConteo ? '' : isActiveSelected ? efectivoDeclarado : (selectedSession?.closingCash ?? 'Sin conteo'),
+      'Diferencia (CLP)': tapar ? OCULTO : sinConteo ? '' : isActiveSelected ? diferencia : (closedDifference ?? ''),
     });
     const label = selectedSession ? `Arqueo_${selectedSession.openedAt?.slice(0, 10) ?? 'Caja'}` : 'Arqueo_Caja';
     exportSheet(rows, label);
@@ -813,7 +814,7 @@ export const TabArqueos = () => {
                   ].map(({ key, label }) => (
                     <div key={key} className="flex items-center justify-between gap-3">
                       <label className="text-sm text-gray-700 font-medium flex-1">
-                        {label} <span className="text-red-400">*</span>
+                        {label} {ciego ? <span className="text-red-400">*</span> : <span className="text-gray-400 font-normal">(opcional)</span>}
                       </label>
                       <div className="flex items-center gap-1">
                         <span className="text-gray-400 text-sm">$</span>
@@ -866,12 +867,12 @@ export const TabArqueos = () => {
                 </div>
                 <div className="flex justify-between py-1">
                   <span className="text-gray-700 font-bold text-sm">Efectivo contado</span>
-                  <span className="font-black text-gray-900 text-base">{fmt(efectivoDeclarado)}</span>
+                  <span className="font-black text-gray-900 text-base">{sinConteo ? 'Sin conteo' : fmt(efectivoDeclarado)}</span>
                 </div>
               </div>
 
               {/* HOTFIX 299: diferencia = efectivo contado - efectivo esperado (vista previa) */}
-              {!ciego && (
+              {!ciego && !sinConteo && (
               <div className={`px-5 py-4 flex items-center justify-between flex-shrink-0 ${
                 diferencia === 0 ? 'bg-gray-700' : diffAbsLarge ? 'bg-red-600' : 'bg-amber-600'
               }`}>
@@ -895,7 +896,7 @@ export const TabArqueos = () => {
 
               <div className="px-5 py-4 flex-shrink-0">
                 <button
-                  disabled={closeMutation.isPending || needsJustification || ciego}
+                  disabled={closeMutation.isPending || needsJustification || ciego || loadingCuadre}
                   onClick={handleConfirmClose}
                   className="w-full min-h-[44px] py-3 disabled:opacity-50 text-white font-bold rounded-lg transition-colors flex items-center justify-center gap-2 bg-orange-500 hover:bg-orange-600"
                 >
@@ -937,7 +938,7 @@ export const TabArqueos = () => {
                 <div className="flex justify-between py-2 border-t-2 border-gray-300 mt-2">
                   <span className="text-gray-700 font-bold text-sm">Efectivo contado</span>
                   <span className="font-black text-gray-900 text-base">
-                    {selectedSession.closingCash != null ? fmt(selectedSession.closingCash) : '-'}
+                    {selectedSession.closingCash != null ? fmt(selectedSession.closingCash) : 'Sin conteo'}
                   </span>
                 </div>
               </div>

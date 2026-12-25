@@ -13,10 +13,11 @@ export default function LocalSettingsPage() {
   const [saved, setSaved] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [ciegas, setCiegas] = useState<boolean | null>(null); // HOTFIX-ARQUEO
 
   useEffect(() => {
     localChannelsService.getLocal()
-      .then((d) => { setUrl(d.googleReviewUrl ?? ''); setSaved(d.googleReviewUrl ?? null); })
+      .then((d) => { setUrl(d.googleReviewUrl ?? ''); setSaved(d.googleReviewUrl ?? null); setCiegas(d.arqueoACiegas ?? null); })
       .catch(() => toast.error('No se pudo leer la configuración del local'))
       .finally(() => setLoading(false));
   }, []);
@@ -37,6 +38,20 @@ export default function LocalSettingsPage() {
       toast.success(trimmed ? 'Enlace de reseñas guardado' : 'Enlace de reseñas quitado');
     } catch (e: any) {
       toast.error(e?.response?.data?.error ?? 'No se pudo guardar');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cambiarCiegas = async () => {
+    if (ciegas === null) return;
+    setBusy(true);
+    try {
+      const d = await localChannelsService.saveArqueoACiegas(!ciegas);
+      setCiegas(d.arqueoACiegas);
+      toast.success(d.arqueoACiegas ? 'Arqueo a ciegas encendido' : 'Arqueo a ciegas apagado');
+    } catch (e: any) {
+      toast.error(e?.response?.data?.error ?? e?.data?.error ?? 'No se pudo guardar');
     } finally {
       setBusy(false);
     }
@@ -130,6 +145,29 @@ export default function LocalSettingsPage() {
             </button>
           )}
         </div>
+      </div>
+
+      {/* HOTFIX-ARQUEO (25-12): ajuste por local, apagado por defecto */}
+      <div className="bg-white border border-gray-200 rounded-xl p-6 flex items-start justify-between gap-4">
+        <div>
+          <p className="text-sm font-semibold text-gray-900">Arqueo a ciegas</p>
+          <p className="text-sm text-gray-500 mt-0.5">
+            Apagado: todos los que usan la caja ven el efectivo esperado y pueden cerrar sin escribir su conteo. Encendido: quien no tenga el permiso
+            “Ver efectivo esperado antes del conteo” (Roles, categoría Caja) debe contar primero. Administrador y Gerente siempre ven todo.
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={ciegas === true}
+          aria-label="Arqueo a ciegas"
+          onClick={cambiarCiegas}
+          disabled={loading || busy || ciegas === null}
+          data-testid="local-arqueo-ciegas"
+          className={`relative inline-flex h-11 w-16 items-center rounded-full transition-colors flex-shrink-0 disabled:opacity-50 ${ciegas ? 'bg-[#F97316]' : 'bg-gray-300'}`}
+        >
+          <span className={`inline-block h-7 w-7 transform rounded-full bg-white shadow transition-transform ${ciegas ? 'translate-x-8' : 'translate-x-1'}`} />
+        </button>
       </div>
     </div>
   );

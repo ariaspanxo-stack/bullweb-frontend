@@ -6,7 +6,8 @@ export function isCash(methodName: string): boolean {
   return /efectivo|cash|contado/i.test(methodName);
 }
 
-// LOTE-CAJERO-PERM: quien no tiene el permiso cash.view_expected recibe el turno abierto sin apertura, ventas ni propinas en efectivo
+// HOTFIX-ARQUEO (25-12): el arqueo a ciegas viene apagado por local. Sin cashHidden se muestra todo de inmediato y el conteo es opcional.
+// LOTE-CAJERO-PERM: con el ajuste encendido, quien no tiene el permiso cash.view_expected recibe el turno abierto sin apertura, ventas ni propinas en efectivo
 // (el servidor no envia esos campos y marca cashHidden). El panel solo mira lo que llego: nunca el rol ni los permisos guardados.
 export const OCULTO = 'Oculto';
 

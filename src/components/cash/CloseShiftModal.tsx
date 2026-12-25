@@ -84,7 +84,8 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
     gcTime:          0,
   });
   const cuadre = pedirConConteo && cuadreContado ? cuadreContado : cuadreBase;
-  const oculto = !closingCash || sinEfectivo(cuadre);
+  const oculto = sinEfectivo(cuadre); // HOTFIX-ARQUEO: solo se tapa lo que el servidor no envio
+  const sinConteo = closingCash.trim() === '';
 
   const closingAmount = parseFloat(closingCash);
   const expectedCash  = cuadre?.expectedCash;
@@ -139,7 +140,7 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (isNaN(closingAmount) || closingAmount < 0) {
+    if (!sinConteo && (isNaN(closingAmount) || closingAmount < 0)) {
       setError('Ingresa un monto válido');
       return;
     }
@@ -211,7 +212,7 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
 
     try {
       const result = await cashRegistersService.closeSession(register.id, {
-        closingCash: closingAmount,
+        closingCash: sinConteo ? undefined : closingAmount, // HOTFIX-ARQUEO: cierre sin conteo
         notes:       notes || undefined,
         expectedCash,
         justification: needsJustification ? justification.trim() : undefined,
@@ -225,7 +226,7 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
         const recovered = await recoverFromServer().catch(() => null);
         setCloseResult(recovered ?? {
           totalSales: null, totalOrders: null, openingCash: num(session.openingCash),
-          expectedCash: null, closingCash: closingAmount, difference: null,
+          expectedCash: null, closingCash: sinConteo ? null : closingAmount, difference: null,
           byMethod: [], totalCashIn: 0, totalCashOut: 0, recovered: true,
         });
       }
@@ -311,7 +312,7 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
                 </p>
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-gray-500">Efectivo contado</span>
-                  <span className="font-bold text-gray-800">{cr.closingCash != null ? formatCLP(cr.closingCash) : '-'}</span>
+                  <span className="font-bold text-gray-800">{cr.closingCash != null ? formatCLP(cr.closingCash) : 'Sin conteo'}</span>
                 </div>
                 <div className={`flex items-center justify-between rounded-xl px-3 py-2 ${
                   crDiff === null ? 'bg-gray-50'
@@ -589,7 +590,7 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
             <div>
               <label className="block text-sm font-semibold text-gray-700 mb-2">
                 Efectivo contado en caja
-                <span className="text-red-400 ml-1">*</span>
+                {oculto ? <span className="text-red-400 ml-1">*</span> : <span className="text-gray-400 font-normal ml-1">(opcional)</span>}
               </label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 font-medium text-sm">$</span>
@@ -601,12 +602,12 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
                   onChange={e => setClosingCash(e.target.value)}
                   onFocus={e => e.target.select()}
                   placeholder="0"
-                  required
+                  required={oculto}
                   className="w-full pl-8 pr-4 py-3 border-2 border-gray-200 rounded-2xl text-lg font-bold text-gray-800 focus:outline-none focus:border-orange-400 transition-colors"
                 />
               </div>
               <p className="text-xs text-gray-400 mt-1.5">
-                Cuenta el efectivo físico y escríbelo: el monto esperado aparece después
+                {oculto ? 'Cuenta el efectivo físico y escríbelo: el monto esperado aparece después' : 'Si no lo escribes, el turno se cierra sin conteo y sin diferencia.'}
               </p>
             </div>
 
@@ -718,7 +719,7 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
           <button
             type="submit"
             form="close-shift-form"
-            disabled={loading || closedRef.current || !closingCash || faltaJustificar || sinEfectivo(cuadre)}
+            disabled={loading || closedRef.current || (cuadreLoading && sinConteo) || faltaJustificar || oculto}
             className="flex-1 min-h-[44px] py-3 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-2xl transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {loading ? (

@@ -119,7 +119,7 @@ export default function CashRegisters() {
       Apertura: s.openedAt ? new Date(s.openedAt).toLocaleString('es-CL') : '—',
       Cierre: s.closedAt ? new Date(s.closedAt).toLocaleString('es-CL') : '—',
       'Efectivo apertura': sinEfectivo(s) ? OCULTO : s.openingCash ?? 0,
-      'Efectivo cierre': s.closingCash ?? 0,
+      'Efectivo cierre': s.closingCash ?? (s.status === 'CLOSED' ? 'Sin conteo' : 0),
       Estado: s.status,
       Notas: s.notes ?? '',
     }));
@@ -290,7 +290,7 @@ export default function CashRegisters() {
                     </td>
                     <td className="px-4 py-3 text-slate-600">{fmtDate(s.closedAt)}</td>
                     <td className="px-4 py-3 text-slate-700">{sinEfectivo(s) ? OCULTO : fmtCLP(s.openingCash)}</td>
-                    <td className="px-4 py-3 text-slate-700">{fmtCLP(s.closingCash)}</td>
+                    <td className="px-4 py-3 text-slate-700">{s.closingCash == null && s.status === 'CLOSED' ? 'Sin conteo' : fmtCLP(s.closingCash)}</td>
                     <td className="px-4 py-3">
                       <StatusBadge open={s.status === 'OPEN'} />
                     </td>
@@ -438,7 +438,7 @@ function CloseSessionModal({ register, onClose, onSave, loading }: {
   onSave: (data: any) => void;
   loading: boolean;
 }) {
-  const [closingCash, setClosingCash] = useState(''); // LOTE-POST-CADENA: vacio = arqueo a ciegas
+  const [closingCash, setClosingCash] = useState(''); // HOTFIX-ARQUEO: vacio = cierre sin conteo
   const [notes, setNotes] = useState('');
   const [cuadre, setCuadre] = useState<CuadreData | null>(null);
   const [cuadreLoading, setCuadreLoading] = useState(true);
@@ -465,8 +465,9 @@ function CloseSessionModal({ register, onClose, onSave, loading }: {
   }, [conteo, faltaEfectivo, register.id]);
 
   const closing = Number(closingCash) || 0;
-  const ciego = closingCash.trim() === '' || faltaEfectivo;
-  const diff = cuadre && !ciego ? closing - (cuadre.expectedCash ?? 0) : null;
+  const sinConteo = closingCash.trim() === '';
+  const ciego = faltaEfectivo; // HOTFIX-ARQUEO: solo se tapa lo que el servidor no envio
+  const diff = cuadre && !ciego && !sinConteo ? closing - (cuadre.expectedCash ?? 0) : null;
 
   return (
     createPortal(<div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 text-slate-900">
@@ -534,7 +535,7 @@ function CloseSessionModal({ register, onClose, onSave, loading }: {
 
         <div className="space-y-3">
           <label className="block">
-            <span className="text-sm font-medium text-slate-700">Efectivo final en caja ($)</span>
+            <span className="text-sm font-medium text-slate-700">Efectivo final en caja ($){ciego ? '' : ' (opcional)'}</span>
             <input
               type="number"
               min="0"
@@ -573,8 +574,8 @@ function CloseSessionModal({ register, onClose, onSave, loading }: {
             Cancelar
           </button>
           <Button
-            onClick={() => onSave({ closingCash: closing, notes: notes || undefined })}
-            disabled={loading || ciego}
+            onClick={() => onSave({ closingCash: sinConteo ? undefined : closing, notes: notes || undefined })}
+            disabled={loading || ciego || (cuadreLoading && sinConteo)}
             className="bg-red-600 hover:bg-red-700"
           >
             {loading ? 'Cerrando...' : 'Cerrar sesión'}

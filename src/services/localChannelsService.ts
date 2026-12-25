@@ -5,6 +5,7 @@ export interface LocalSettings {
   googleReviewUrl: string | null;
   valid:           boolean;
   qrPrintable:     boolean;
+  arqueoACiegas?:  boolean; // HOTFIX-ARQUEO: ausente con un backend anterior
 }
 
 export interface ChannelsSettings {
@@ -21,6 +22,10 @@ export const localChannelsService = {
   async saveLocal(googleReviewUrl: string | null): Promise<LocalSettings> {
     const res = await api.patch('/settings/local', { googleReviewUrl });
     return res.data as LocalSettings;
+  },
+  async saveArqueoACiegas(arqueoACiegas: boolean): Promise<{ arqueoACiegas: boolean }> {
+    const res = await api.patch('/settings/local/arqueo', { arqueoACiegas });
+    return res.data as { arqueoACiegas: boolean };
   },
   async getChannels(): Promise<ChannelsSettings> {
     const res = await api.get('/settings/channels');

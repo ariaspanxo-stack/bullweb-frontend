@@ -47,11 +47,6 @@ export default function RegisterTenant() {
   const navigate = useNavigate();
   const { login: loginStore } = useAuthStore();
 
-  // GATING FASE D2 — elección de plan en el registro (BASICO | FULL).
-  // Default 'FULL' (el DTO de D1: los leads que no eligen nacen FULL —
-  // el flujo de ads sigue igual). Viaja en el request del register.
-  const [plan,            setPlan]            = useState<'FULL' | 'BASICO'>('FULL');
-
   // #237 - FASE B: captura de UTMs de la URL al montar /register (TTL 7 dias
   // en localStorage) + evento begin_registration (una sola vez, no-op hoy).
   const utmsRef = useRef<Record<string, unknown> | null>(null);
@@ -85,11 +80,10 @@ export default function RegisterTenant() {
         adminEmail:     data.email,
         adminPhone:     data.phone,
         password:       data.password,
-        plan, // Fase D2: BASICO | FULL — la ficha nace de plan_config (D1)
       });
       const { token, user, credentials: creds } = res.data.data ?? res.data ?? res;
       // #237 - FASE B: evento de exito (observacion pura, no-op hoy).
-      track('complete_registration', { plan, ...utmsRef.current });
+      track('complete_registration', { plan: 'FULL', ...utmsRef.current });
       // Guardar en el store y en localStorage (mismo patrón que Login)
       loginStore(token, user);
       localStorage.setItem('bullweb_token', token);
@@ -241,77 +235,20 @@ export default function RegisterTenant() {
           <h2 className="text-2xl font-black text-slate-800 mb-1">Crear cuenta gratis</h2>
           <p className="text-slate-400 text-sm mb-6">Sin tarjeta de crédito · 7 días gratis</p>
 
-          {/* ── GATING FASE D2: LAS DOS TARJETAS DE VENDEDOR ───────────────────
-              FULL $34.000/mes (todo incluido — DEFAULT) / BÁSICO $19.900/mes.
-              Cada tarjeta con su valor claro. La elección viaja al register API. */}
-          <div className="mb-6">
-            <p className="text-xs font-bold text-slate-500 uppercase tracking-wide mb-2">
-              Elige tu plan <span className="text-orange-500">*</span>
+          {/* LOTE-REGISTRO-FULL: sin eleccion de plan; todo local nuevo parte en prueba del plan Full */}
+          <div className="mb-6 p-4 rounded-2xl border-2 border-orange-500 bg-orange-50" data-testid="registro-plan">
+            <p className="flex items-start gap-2 text-sm text-slate-800 mb-2">
+              <Rocket className="w-4 h-4 mt-0.5 text-orange-500 flex-shrink-0" />
+              <span data-testid="registro-plan-texto">Prueba gratis del plan Full · después <b>$29.000</b> (antes $34.000)</span>
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-
-              {/* Tarjeta FULL — la default, la estrella */}
-              <button
-                type="button"
-                onClick={() => { setPlan('FULL'); track('plan_selected', { plan: 'FULL' }); }}
-                className={`relative text-left p-4 rounded-2xl border-2 transition-all ${
-                  plan === 'FULL'
-                    ? 'border-orange-500 bg-orange-50 shadow-md shadow-orange-100' /* LOTE UX4-B (#10): naranja, sin violeta */
-                    : 'border-slate-200 bg-white hover:border-orange-200'
-                }`}
-              >
-                <span className={`absolute -top-2.5 right-3 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wide ${
-                  plan === 'FULL' ? 'bg-orange-500 text-white' : 'bg-slate-100 text-slate-500'
-                }`}>
-                  Recomendado
-                </span>
-                <div className="flex items-center gap-2 mb-1.5">
-                  <Rocket className="w-4 h-4 text-orange-500" />
-                  <span className="font-black text-slate-800">Full</span>
-                </div>
-                <p className="text-lg font-black text-slate-800 leading-none mb-1.5">
-                  $34.000<span className="text-xs font-semibold text-slate-400">/mes</span>
-                </p>
-                <ul className="space-y-0.5">
-                  {['Todo lo del Básico', 'Boletas SII (disponible en diciembre)', 'KDS cocina, inventario y fichas', 'Clientes, fidelización y cupones'].map(f => (
-                    <li key={f} className="flex items-center gap-1.5 text-[11px] text-slate-600">
-                      <Check className="w-3 h-3 text-orange-500 flex-shrink-0" />
-                      {f}
-                    </li>
-                  ))}
-                </ul>
-              </button>
-
-              {/* Tarjeta BÁSICO */}
-              <button
-                type="button"
-                onClick={() => { setPlan('BASICO'); track('plan_selected', { plan: 'BASICO' }); }}
-                className={`text-left p-4 rounded-2xl border-2 transition-all ${
-                  plan === 'BASICO'
-                    ? 'border-orange-500 bg-orange-50 shadow-md shadow-orange-100'
-                    : 'border-slate-200 bg-white hover:border-orange-200'
-                }`}
-              >
-                <div className="flex items-center gap-2 mb-1.5">
-                  <Zap className="w-4 h-4 text-orange-500" />
-                  <span className="font-black text-slate-800">BÁSICO</span>
-                </div>
-                <p className="text-lg font-black text-slate-800 leading-none mb-1.5">
-                  $19.900<span className="text-xs font-semibold text-slate-400">/mes</span>
-                </p>
-                <ul className="space-y-0.5">
-                  {['POS completo: mesas, mostrador, delivery y caja', 'Carta QR con pedidos y App Mesero', 'Impresión y reportes operativos', 'Sin boletas SII · sin KDS · sin inventario'].map(f => (
-                    <li key={f} className="flex items-center gap-1.5 text-[11px] text-slate-600">
-                      <Check className="w-3 h-3 text-orange-500 flex-shrink-0" />
-                      {f}
-                    </li>
-                  ))}
-                </ul>
-              </button>
-            </div>
-            <p className="text-[11px] text-slate-400 mt-2">
-              Empiezas con 7 días de prueba gratis. Puedes cambiar de plan cuando quieras.
-            </p>
+            <ul className="space-y-0.5">
+              {['POS completo: mesas, mostrador, delivery y caja', 'Boletas SII (disponible en diciembre)', 'KDS cocina, inventario y fichas', 'Clientes, fidelización y cupones'].map(f => (
+                <li key={f} className="flex items-center gap-1.5 text-[11px] text-slate-600">
+                  <Check className="w-3 h-3 text-orange-500 flex-shrink-0" />
+                  {f}
+                </li>
+              ))}
+            </ul>
           </div>
 
           {/* Error global */}

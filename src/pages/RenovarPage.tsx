@@ -1,24 +1,23 @@
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { PlanChoiceModal, type ChoosablePlan, type PlanOptions } from '@/components/billing/PlanChoiceModal';
+import { PlanPayModal } from '@/components/billing/PlanChoiceModal';
+import type { BillingCharge } from '@/hooks/useBillingStatus';
 
 /**
- * LOTE 345-B — pagina publica del link de renovacion del correo (/renovar?token=...).
- * El backend solo redirige aqui cuando el local tiene el flag elegir_plan encendido. Las opciones y montos
- * vienen de GET /payments/flow/renew-options (token firmado); al pagar se vuelve a /payments/flow/renew con
- * el plan elegido y el backend calcula el monto y redirige a Flow. Sin flag: el link de siempre (la ficha).
+ * LOTE 345-B / LOTE-PLAN-UNICO — pagina publica del link de renovacion del correo (/renovar?token=...).
+ * Muestra solo el plan del local y su precio (GET /payments/flow/renew-options, token firmado); al pagar va a
+ * /payments/flow/renew, donde el backend calcula el monto y redirige a Flow.
  */
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:4200/api';
 
-type Opts = PlanOptions & { tenantName?: string | null };
+interface Opts { charge: BillingCharge; tenantName?: string | null }
 
 export default function RenovarPage() {
   const token = new URLSearchParams(window.location.search).get('token') ?? '';
   const [opts, setOpts] = useState<Opts | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const renewUrl = (plan?: ChoosablePlan) =>
-    `${API_BASE_URL}/payments/flow/renew?token=${encodeURIComponent(token)}${plan ? `&plan=${plan}` : ''}`;
+  const renewUrl = `${API_BASE_URL}/payments/flow/renew?token=${encodeURIComponent(token)}`;
 
   useEffect(() => {
     if (!token) { setError('El enlace de renovación no es válido.'); return; }
@@ -28,16 +27,12 @@ export default function RenovarPage() {
         const body = await r.json().catch(() => ({}));
         if (!vivo) return;
         if (!r.ok) { setError(body?.error ?? 'El enlace de renovación no es válido o expiró.'); return; }
-        if (!body?.enabled || !Array.isArray(body.options) || body.options.length !== 2) {
-          window.location.href = renewUrl(); // sin eleccion de plan: el pago de siempre
-          return;
-        }
+        if (!body?.charge) { window.location.href = renewUrl; return; } // backend sin charge: pago directo de la ficha
         setOpts(body as Opts);
       })
-      .catch(() => { if (vivo) setError('No pudimos cargar las opciones. Intenta nuevamente.'); });
+      .catch(() => { if (vivo) setError('No pudimos cargar tu plan. Intenta nuevamente.'); });
     return () => { vivo = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
+  }, [token, renewUrl]);
 
   return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4" data-testid="renovar-page">
@@ -51,10 +46,7 @@ export default function RenovarPage() {
       ) : opts ? (
         <>
           {opts.tenantName && <p className="absolute top-6 text-lg font-bold text-gray-700">{opts.tenantName}</p>}
-          <PlanChoiceModal
-            options={opts}
-            onPay={async (plan) => { window.location.href = renewUrl(plan); }}
-          />
+          <PlanPayModal charge={opts.charge} onPay={async () => { window.location.href = renewUrl; }} />
         </>
       ) : (
         <Loader2 className="animate-spin text-[#F97316]" size={32} />

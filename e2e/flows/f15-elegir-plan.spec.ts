@@ -1,64 +1,54 @@
-// F15 (LOTE 345): elegir plan al vencer. Sandbox LOCAL en Full 34.000 vencido ayer (gracia), por precondicion SQL de run.mjs (flag=true).
-// Con el flag elegir_plan encendido: el aviso de gracia abre el modal con Basico y Full (montos del servidor) y paga con el plan elegido. No se llega a Flow: el POST se intercepta.
+// F15 (LOTE 345, rehecho en LOTE-PLAN-UNICO): aviso de gracia. Sandbox LOCAL en Full 29.000 vencido ayer, con el flag elegir_plan ENCENDIDO
+// a proposito: aun asi el local ve solo su plan, con $34.000 tachado y su precio en grande. No se llega a Flow: el POST se intercepta.
 import { test, expect, shot, goto, loginPanel, api, creds } from '../lib/base';
 import { assertFlow, baseURL } from '../lib/guard';
 
-const capturarPago = async (page: any) => {
+test('F15 aviso de gracia: el local ve solo su plan, al precio de su ficha, y paga sin elegir', async ({ page }) => {
+  assertFlow('F15');
+  test.setTimeout(120_000);
+  const token = await loginPanel(page, creds().admin);
+  const o = (await api(page, 'GET', '/billing/plan-options', token)).data;
+  expect(o?.enabled, `plan-options=${JSON.stringify(o)}`).toBe(false);
+  expect(o?.options, 'no se ofrecen planes').toBeUndefined();
   const cap: { body: unknown; n: number } = { body: 'SIN_POST', n: 0 };
   await page.route('**/api/payments/flow/create', async (route: any) => {
     cap.n++;
-    const raw = route.request().postData();
-    cap.body = raw ? JSON.parse(raw) : null;
+    cap.body = route.request().postData();
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ flowUrl: new URL('/restaurant?pago=simulado', baseURL()).toString() }) });
   });
-  return cap;
-};
-
-test('F15 elegir plan con flag: aviso de gracia abre Basico y Full y paga el plan elegido', async ({ page }) => {
-  assertFlow('F15');
-  test.setTimeout(120_000);
-  const c = creds();
-  const token = await loginPanel(page, c.admin);
-  const o = (await api(page, 'GET', '/billing/plan-options', token)).data;
-  const precio = (p: string) => o?.options?.find((x: any) => x.plan === p)?.priceCLP;
-  expect(o?.enabled, `plan-options=${JSON.stringify(o)}`).toBe(true);
-  expect(precio('BASICO')).toBe(19900);
-  expect(precio('FULL')).toBe(34000);
-  const cap = await capturarPago(page);
 
   await goto(page, '/restaurant');
   await expect(page.getByTestId('grace-banner')).toBeVisible({ timeout: 20000 });
   await page.getByTestId('grace-pagar').click();
-  const modal = page.getByTestId('plan-choice-modal');
+  const modal = page.getByTestId('plan-pay-modal');
   await expect(modal).toBeVisible({ timeout: 15000 });
   expect(cap.n, 'abrir el modal no paga').toBe(0);
-  await expect(page.getByTestId('plan-price-BASICO')).toContainText('$19.900');
-  await expect(page.getByTestId('plan-price-FULL')).toContainText('$34.000');
-  const portal = await modal.evaluate((el) => ({ padre: el.parentElement?.tagName, z: getComputedStyle(el).zIndex, color: getComputedStyle(el.querySelector('[data-testid="plan-price-BASICO"]') as Element).color, peso: getComputedStyle(el.querySelector('[data-testid="plan-price-BASICO"]') as Element).fontWeight }));
-  expect(portal.padre, 'modal por portal en body').toBe('BODY');
-  expect(portal.z, 'z-100').toBe('100');
-  expect(portal.color, 'monto naranja F97316').toBe('rgb(249, 115, 22)');
-  expect(Number(portal.peso), 'monto en negrita').toBeGreaterThanOrEqual(700);
-  if (o.preselect === null) {
-    await expect(page.getByTestId('plan-pagar'), 'fin de trial: sin preseleccion').toBeDisabled();
-  } else {
-    await expect(page.getByTestId(`plan-card-${o.preselect}`), 'renovacion: plan actual preseleccionado').toHaveAttribute('aria-pressed', 'true');
-  }
-  await shot(page, 'F15', '01_modal_dos_planes');
-
-  await page.getByTestId('plan-card-BASICO').click();
-  await expect(page.getByTestId('plan-aviso-basico')).toBeVisible();
-  await expect(page.getByTestId('plan-pagar')).toContainText('$19.900');
-  for (const id of ['plan-card-BASICO', 'plan-card-FULL', 'plan-pagar']) {
-    const h = (await page.getByTestId(id).boundingBox())?.height ?? 0;
-    expect(h, `${id} alto >= 44`).toBeGreaterThanOrEqual(44);
-  }
-  await shot(page, 'F15', '02_basico_elegido');
+  await expect(modal).toContainText('Plan FULL');
+  await expect(modal).not.toContainText(/b[aá]sico/i);
+  await expect(page.getByTestId('plan-precio-normal')).toHaveText('$34.000');
+  await expect(page.getByTestId('plan-precio-local')).toHaveText('$29.000');
+  await expect(modal).toContainText('Precio de lanzamiento');
+  const e = await modal.evaluate((el) => {
+    const s = (id: string) => getComputedStyle(el.querySelector(`[data-testid="${id}"]`) as Element);
+    return { padre: el.parentElement?.tagName, z: getComputedStyle(el).zIndex, tachado: s('plan-precio-normal').textDecorationLine, peso: s('plan-precio-local').fontWeight, grande: parseFloat(s('plan-precio-local').fontSize), chico: parseFloat(s('plan-precio-normal').fontSize), boton: s('plan-pagar').backgroundColor };
+  });
+  expect(e.padre, 'modal por portal en body').toBe('BODY');
+  expect(e.z, 'z-100').toBe('100');
+  expect(e.tachado).toContain('line-through');
+  expect(Number(e.peso), 'precio en negrita').toBeGreaterThanOrEqual(700);
+  expect(e.grande, 'su precio es mas grande que el tachado').toBeGreaterThan(e.chico);
+  expect(e.boton, 'boton naranja F97316').toBe('rgb(249, 115, 22)');
+  expect((await page.getByTestId('plan-pagar').boundingBox())?.height ?? 0, 'boton >= 44').toBeGreaterThanOrEqual(44);
+  await shot(page, 'F15', '01_modal_plan_unico');
 
   await page.getByTestId('plan-pagar').click();
   await page.waitForURL((u) => u.searchParams.get('pago') === 'simulado', { timeout: 15000 });
   expect(cap.n).toBe(1);
-  expect(cap.body, 'el front manda solo el plan; el monto lo calcula el servidor').toEqual({ plan: 'BASICO' });
-  await shot(page, 'F15', '03_redirigido_a_flow_simulado');
+  expect(cap.body ?? '', 'el front no manda plan ni monto').not.toMatch(/plan|amount|price|monto/i);
+  // intento directo del local: 403 y sin cobro (backend real del montaje)
+  await page.unroute('**/api/payments/flow/create');
+  for (const body of [{ plan: 'BASICO' }, { targetPlan: 'BASICO' }, { amount: 1000 }]) {
+    const r = await api(page, 'POST', '/payments/flow/create', token, body);
+    expect(r.status, JSON.stringify(body)).toBe(403);
+  }
 });
-

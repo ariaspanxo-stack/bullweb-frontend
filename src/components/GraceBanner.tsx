@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
-import { usePlanChoicePay } from '@/components/billing/PlanChoiceModal'; // LOTE 345
+import { usePlanPay } from '@/components/billing/PlanChoiceModal'; // LOTE-PLAN-UNICO
 import { useBillingStatus } from '@/hooks/useBillingStatus';
 import { isoToClDate, ymdToCl } from '@/lib/planLabel';
 
@@ -16,8 +16,7 @@ export default function GraceBanner() {
   const billingQ = useBillingStatus();
   const [error, setError] = useState<string | null>(null);
   const onPayError = useCallback((e: any) => setError(e?.message ?? 'No se pudo generar el enlace de pago. Intenta nuevamente.'), []);
-  // LOTE 345: flag apagado = mismo POST de siempre; encendido = modal Basico/Full.
-  const { startPay, starting: paying, modal } = usePlanChoicePay(onPayError);
+  const { startPay, starting: paying, modal } = usePlanPay(onPayError);
   const d = billingQ.data;
   if (isSuperAdmin || !d?.inGrace || !d.dueAt || !d.payUntil) return null;
 

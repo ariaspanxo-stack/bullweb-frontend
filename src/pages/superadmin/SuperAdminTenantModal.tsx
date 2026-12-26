@@ -9,7 +9,6 @@ import { SuspendTenantConfirm } from '@/components/superadmin/SuspendTenantConfi
 import { StatusBadge } from '@/components/ui/superadmin/statusBadge';
 import { Button } from '@/components/ui/superadmin/button';
 import { Modal } from '@/components/ui/superadmin/modal';
-import { planLabel } from '@/lib/planLabel'; // TAREA 332
 
 interface Props {
   tenant: Tenant;
@@ -67,12 +66,6 @@ export default function SuperAdminTenantModal({ tenant: initialTenant, onClose }
     mutationFn: (days: number) => superadminService.extendTrial(initialTenant.id, days),
     onSuccess:  (_data, days) => { qc.invalidateQueries({ queryKey: ['superadmin'] }); toast.success(`Trial extendido ${days} días`); },
     onError:    () => toast.error('Error al extender trial'),
-  });
-
-  const changePlanMut = useMutation({
-    mutationFn: (plan: string) => superadminService.changePlan(initialTenant.id, plan),
-    onSuccess:  () => { qc.invalidateQueries({ queryKey: ['superadmin'] }); toast.success('Plan actualizado'); },
-    onError:    () => toast.error('Error al cambiar plan'),
   });
 
   const resetPwMut = useMutation({
@@ -134,7 +127,7 @@ export default function SuperAdminTenantModal({ tenant: initialTenant, onClose }
   };
   // Usar datos del detalle si ya cargaron, sino los del listado
   const t = detail ?? (initialTenant as any);
-  const isPending = suspendMut.isPending || activateMut.isPending || extendMut.isPending || changePlanMut.isPending || cleanDemoMut.isPending;
+  const isPending = suspendMut.isPending || activateMut.isPending || extendMut.isPending || cleanDemoMut.isPending;
 
   return (
     <Modal open onClose={onClose} title={t.name}>
@@ -210,31 +203,6 @@ export default function SuperAdminTenantModal({ tenant: initialTenant, onClose }
               </div>
             </div>
           )}
-
-          {/* Cambiar plan */}
-          <div>
-            <p className="text-gray-500 text-xs mb-1.5 font-medium">Cambiar plan</p>
-            <div className="flex gap-2">
-              {/* TAREA 332: BÁSICO | FULL (los nombres viejos se muestran FULL) */}
-              {['BASICO', 'FULL'].map(p => {
-                const actual = planLabel(t.subscriptions?.plan ?? t.plan) === planLabel(p);
-                return (
-                  <button
-                    key={p}
-                    onClick={() => changePlanMut.mutate(p)}
-                    disabled={isPending || actual}
-                    className={`flex-1 min-h-[44px] text-xs py-1.5 rounded-lg transition-colors disabled:opacity-50 ${
-                      actual
-                        ? 'bg-brand-500 text-white'
-                        : 'bg-gray-800 text-gray-300 hover:bg-gray-700 border border-white/10'
-                    }`}
-                  >
-                    {planLabel(p)}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
 
           {/* ── Resetear contraseña del admin ── */}
           <div className="border border-white/5 rounded-lg overflow-hidden">

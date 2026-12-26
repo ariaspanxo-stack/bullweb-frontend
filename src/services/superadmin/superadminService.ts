@@ -47,6 +47,12 @@ export interface PlanImpactSA {
   warnings: string[];
 }
 
+/** LOTE-PLAN-UNICO: cuando corre un cambio de plan y el que este programado. */
+export interface PlanChangeSA {
+  plan: 'BASICO' | 'FULL'; priceCLP: number; applies: 'now' | 'next'; dueAt: string | null;
+  scheduled: { toPlan: 'BASICO' | 'FULL'; toPrice: number; requestedBy: string; createdAt: string } | null;
+}
+
 // LOTE 324
 export interface OnlinePaymentsCfg {
   available:    boolean;
@@ -246,10 +252,6 @@ const superadminService = {
   activateTenant:  (id: string) => saFetch<Tenant>(`/superadmin/tenants/${id}/activate`,  { method: 'PATCH' }),
   archiveTenant:   (id: string) => saFetch<Tenant>(`/superadmin/tenants/${id}/archive`,   { method: 'PATCH' }),
   unarchiveTenant: (id: string) => saFetch<Tenant>(`/superadmin/tenants/${id}/unarchive`, { method: 'PATCH' }),
-  changePlan:     (id: string, plan: string) => saFetch<Tenant>(`/superadmin/tenants/${id}/plan`, {
-    method: 'PATCH',
-    body: JSON.stringify({ plan }),
-  }),
   extendTrial:    (id: string, days: number) => saFetch<{ newTrialEndsAt: string }>(`/superadmin/tenants/${id}/extend-trial`, {
     method: 'PUT',
     body: JSON.stringify({ days }),
@@ -360,8 +362,11 @@ const superadminService = {
   setTenantModule: (id: string, module: string, state: 'plan' | 'on' | 'off') =>
     saFetch<TenantModulesSA>(`/superadmin/tenants/${id}/modules/${module}`, { method: 'PUT', body: JSON.stringify({ state }) }),
   getPlanImpact: (id: string, plan: 'BASICO' | 'FULL') => saFetch<PlanImpactSA>(`/superadmin/tenants/${id}/plan-impact?plan=${plan}`),
-  changePlanConfirmed: (id: string, plan: 'BASICO' | 'FULL') =>
-    saFetch<Tenant>(`/superadmin/tenants/${id}/plan`, { method: 'PATCH', body: JSON.stringify({ plan, confirm: true }) }),
+  // LOTE-PLAN-UNICO: plan y precio con confirmacion; corre desde el proximo cobro, o de inmediato si el local espera el pago
+  getPlanChange: (id: string) => saFetch<PlanChangeSA>(`/superadmin/tenants/${id}/plan-change`),
+  changePlan: (id: string, plan: 'BASICO' | 'FULL', priceCLP: number) =>
+    saFetch<{ plan: string; priceCLP: number; applies: 'now' | 'next'; dueAt: string | null }>(`/superadmin/tenants/${id}/plan`, { method: 'PATCH', body: JSON.stringify({ plan, priceCLP, confirm: true }) }),
+  cancelPlanChange: (id: string) => saFetch<{ plan: string; priceCLP: number }>(`/superadmin/tenants/${id}/plan-change`, { method: 'DELETE' }),
   changePrice: (id: string, priceCLP: number) =>
     saFetch<{ plan: string; priceCLP: number; previousPriceCLP: number }>(`/superadmin/tenants/${id}/price`, { method: 'PATCH', body: JSON.stringify({ priceCLP }) }),
 

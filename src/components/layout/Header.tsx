@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 import { isoToClDate, planLabel, ymdToCl } from '@/lib/planLabel'; // TAREA 332
 import toast from 'react-hot-toast';
 import { notificationsService, type RecentNotification } from '@/services/notificationsService';
-import { usePlanChoicePay } from '@/components/billing/PlanChoiceModal'; // LOTE 345
+import { usePlanPay } from '@/components/billing/PlanChoiceModal'; // LOTE-PLAN-UNICO
 
 // ============================================================================
 // TIPOS
@@ -110,8 +110,8 @@ function buildSubscriptionNotices(data: BillingStatusResponse): SubscriptionNoti
       id: 'sub-trial-soft',
       severity: 'info',
       title: `Te quedan ${data.daysToDue} días de prueba`,
-      body:  'Puedes elegir tu plan cuando quieras.',
-      cta:   'Ver planes',
+      body:  `Puedes activar tu plan ${label} cuando quieras.`,
+      cta:   'Ver mi plan',
     });
   } else if (status === 'PAST_DUE') {
     out.push({
@@ -198,12 +198,12 @@ export default function Header({ onMenuClick }: HeaderProps) {
 
   // CTA de suscripción — MISMO destino que el botón del overlay:
   // POST /payments/flow/create → redirect a flowUrl.
-  // LOTE 345: con el flag del local apagado es el mismo POST de siempre; encendido abre Basico/Full.
+  // LOTE-PLAN-UNICO: abre el modal con el plan y el precio del local.
   const onSubPayError = useCallback((err: any) => {
     toast.error(err?.message ?? 'Error al generar el link de pago. Intenta nuevamente.');
     setPayingSubId(null);
   }, []);
-  const subPlanPay = usePlanChoicePay(onSubPayError);
+  const subPlanPay = usePlanPay(onSubPayError);
   const handleSubPay = useCallback(async (noticeId: string) => {
     setPayingSubId(noticeId);
     const r = await subPlanPay.startPay();

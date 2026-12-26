@@ -1,19 +1,13 @@
-// F18 (LOTE 345-B): pagina publica /renovar del link del correo, sin sesion.
+// F18 (LOTE 345-B, rehecho en LOTE-PLAN-UNICO): pagina publica /renovar del link del correo, sin sesion.
 // 1) token invalido contra el backend real del montaje: mensaje de error y salida a login.
-// 2) opciones simuladas (el sandbox local es isTest y el backend rechaza su token por diseno; el backend se prueba en la bateria R):
-//    Basico y Full, sin preseleccion en fin de trial; al pagar va a /payments/flow/renew con el mismo token y plan=BASICO, sin monto.
+// 2) datos simulados (el sandbox local es isTest y el backend rechaza su token por diseno; el backend se prueba en la bateria propia):
+//    solo el plan del local con su precio; al pagar va a /payments/flow/renew con el mismo token, sin plan ni monto.
 import { test, expect, shot } from '../lib/base';
 import { assertFlow, baseURL } from '../lib/guard';
 
-const OPCIONES = {
-  enabled: true, context: 'TRIAL', current: 'FULL', preselect: null, tenantName: 'Tu Mejor Sabor',
-  options: [
-    { plan: 'BASICO', label: 'Básico', priceCLP: 19900, current: false },
-    { plan: 'FULL', label: 'Full', priceCLP: 34000, current: true },
-  ],
-};
+const DATOS = { enabled: false, tenantName: 'Tu Mejor Sabor', charge: { plan: 'FULL', label: 'FULL', priceCLP: 29000, listPriceCLP: 34000, scheduled: false } };
 
-test('F18 link del correo: /renovar muestra el selector y paga el plan elegido con el token', async ({ page }) => {
+test('F18 link del correo: /renovar muestra solo el plan del local y paga con el token', async ({ page }) => {
   assertFlow('F18');
   test.setTimeout(90_000);
 
@@ -23,7 +17,7 @@ test('F18 link del correo: /renovar muestra el selector y paga el plan elegido c
 
   const pedido: { url: string | null } = { url: null };
   await page.route('**/payments/flow/renew-options?**', async (route: any) => {
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(OPCIONES) });
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(DATOS) });
   });
   await page.route('**/payments/flow/renew?**', async (route: any) => {
     pedido.url = route.request().url();
@@ -31,23 +25,18 @@ test('F18 link del correo: /renovar muestra el selector y paga el plan elegido c
   });
 
   await page.goto(new URL('/renovar?token=TOK345B.firmado', baseURL()).toString());
-  const modal = page.getByTestId('plan-choice-modal');
+  const modal = page.getByTestId('plan-pay-modal');
   await expect(modal).toBeVisible({ timeout: 20000 });
   await expect(page.getByText('Tu Mejor Sabor')).toBeVisible();
-  await expect(page.getByTestId('plan-price-BASICO')).toContainText('$19.900');
-  await expect(page.getByTestId('plan-price-FULL')).toContainText('$34.000');
-  await expect(page.getByTestId('plan-pagar'), 'fin de trial: sin preseleccion').toBeDisabled();
+  await expect(page.getByTestId('plan-precio-normal')).toHaveText('$34.000');
+  await expect(page.getByTestId('plan-precio-local')).toHaveText('$29.000');
+  await expect(modal).not.toContainText(/b[aá]sico/i);
   expect(await page.getByRole('button', { name: 'Cerrar' }).count(), 'sin boton de cerrar en la pagina publica').toBe(0);
-  await shot(page, 'F18', '02_selector_publico');
+  await shot(page, 'F18', '02_plan_unico_publico');
 
-  await page.getByTestId('plan-card-BASICO').click();
-  await expect(page.getByTestId('plan-aviso-basico')).toContainText('Tus cupones siguen activos');
   await page.getByTestId('plan-pagar').click();
   await expect(page.locator('#flow-sim')).toBeVisible({ timeout: 15000 });
   const u = new URL(pedido.url as string);
   expect(u.pathname.endsWith('/payments/flow/renew')).toBe(true);
-  expect(u.searchParams.get('token')).toBe('TOK345B.firmado');
-  expect(u.searchParams.get('plan')).toBe('BASICO');
-  expect([...u.searchParams.keys()].sort(), 'solo token y plan: el monto lo calcula el servidor').toEqual(['plan', 'token']);
-  await shot(page, 'F18', '03_va_al_cobro_con_plan');
+  expect([...u.searchParams.entries()], 'solo el token: plan y monto los pone el servidor').toEqual([['token', 'TOK345B.firmado']]);
 });

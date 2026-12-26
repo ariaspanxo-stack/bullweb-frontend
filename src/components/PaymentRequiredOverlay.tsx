@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
 import { useBillingStatus } from '@/hooks/useBillingStatus';
 import { planLabel as toPlanLabel } from '@/lib/planLabel'; // TAREA 332
-import { usePlanChoicePay } from '@/components/billing/PlanChoiceModal'; // LOTE 345
+import { PlanPrice, goToFlow } from '@/components/billing/PlanChoiceModal'; // LOTE-PLAN-UNICO
 
 /**
  * PaymentRequiredOverlay
@@ -52,6 +52,7 @@ export default function PaymentRequiredOverlay() {
   // TAREA 332: mapa unico BÁSICO | FULL (STARTER y TODO se muestran FULL)
   const planLabel = planRaw ? toPlanLabel(planRaw) : 'tu plan';
   const priceFmt = priceCLP ? `$${priceCLP.toLocaleString('es-CL')}` : '';
+  const charge = billingQ.data?.charge; // LOTE-PLAN-UNICO: su plan y su precio, sin elegir
   // Hotfix #277: titulo segun el estado real (cliente que pagaba vs trial terminado)
   const title = billingQ.data?.expiredReason === 'SUBSCRIPTION_EXPIRED'
     ? 'Tu suscripción venció'
@@ -121,25 +122,20 @@ export default function PaymentRequiredOverlay() {
   }, [billingQ.refetch]);
 
   // ── Pagar suscripción (mismo flujo que Subscription.tsx, 60s — P0-3) ────────
-  // LOTE 345: con el flag del local apagado startPay hace el mismo POST de siempre; encendido abre Basico/Full.
-  const onPayError = useCallback((err: any) => {
-    setError(humanError(err, 'Error al generar el link de pago. Intenta nuevamente.'));
-    setPaying(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const planPay = usePlanChoicePay(onPayError);
   const handlePay = useCallback(async () => {
     setError(null);
     setRateLimitSecs(null);
     setPaying(true);
-    const r = await planPay.startPay();
-    if (r === 'modal') setPaying(false);
-  }, [planPay.startPay]);
+    try {
+      await goToFlow();
+    } catch (err: any) {
+      setError(humanError(err, 'Error al generar el link de pago. Intenta nuevamente.'));
+      setPaying(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (!open || isSuperAdmin) return null;
-
-  // LOTE 345: mientras se elige el plan, el modal (portal z-100) reemplaza a la tarjeta del bloqueo.
-  if (planPay.choosing) return <>{planPay.modal}</>;
 
   return (
     <>
@@ -165,9 +161,11 @@ export default function PaymentRequiredOverlay() {
           {/* Descripción — (P1-5) plan y precio dinámicos de la ficha; Hotfix #277: no admin sin pago */}
           <p className="text-gray-500 text-sm mb-6">
             {isAdmin
-              ? <>Para continuar operando y no perder tus ventas, activa tu plan {planLabel}{priceFmt ? ` (${priceFmt}/mes)` : ''}.</>
+              ? <>Para continuar operando y no perder tus ventas, activa tu plan {charge?.label ?? planLabel}{!charge && priceFmt ? ` (${priceFmt}/mes)` : ''}.</>
               : <>El servicio está pausado. <span className="font-semibold text-gray-700">Contacta al administrador</span> de tu local para reactivarlo.</>}
           </p>
+
+          {isAdmin && charge && <div className="mb-6"><PlanPrice charge={charge} /></div>}
 
           {/* Error */}
           {error && (

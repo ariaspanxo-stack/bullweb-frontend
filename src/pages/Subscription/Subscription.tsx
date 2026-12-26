@@ -1,18 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   CheckCircle, AlertTriangle, Loader2, ArrowLeft,
-  Sparkles, Rocket, XCircle, CreditCard, PartyPopper, RefreshCw,
+  Sparkles, XCircle, CreditCard, RefreshCw,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import api from '@/services/api';
 import { useAuthStore } from '@/store/authStore';
 import { usePlan } from '@/hooks/usePlan';
 // HOTFIX #218 (P0-1): la ficha consume la query COMPARTIDA ['billing','status']
 // — sin loadStatus propio (antes: fetch al montar + polling 30s duplicado).
-import { useBillingStatus } from '@/hooks/useBillingStatus';
+import { useBillingStatus, type BillingCharge } from '@/hooks/useBillingStatus';
 import { isoToClDate, planLabel, ymdToCl } from '@/lib/planLabel'; // TAREA 332
 import { createPortal } from 'react-dom'; // HOTFIX 306
-import { usePlanChoicePay } from '@/components/billing/PlanChoiceModal'; // LOTE 345-B
+import { PlanPrice, clp, goToFlow } from '@/components/billing/PlanChoiceModal'; // LOTE-PLAN-UNICO
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
@@ -25,6 +24,7 @@ interface BillingStatus {
   // Hotfix #199-1: precio EFECTIVO plano (ficha con fallback 34.000) — el mismo
   // criterio del cobro (/flow/create). DISPLAY = COBRO.
   priceCLP?:    number;
+  charge?:      BillingCharge; // LOTE-PLAN-UNICO
   // TAREA 332: gracia (undefined en backends previos)
   inGrace?:     boolean;
   dueAt?:       string | null;
@@ -39,82 +39,36 @@ interface BillingStatus {
 }
 
 /**
- * GATING FASE D2 — /subscription, EL GESTOR DE PLAN.
+ * /subscription — el plan del local, su precio y el pago.
  *
- * El frontend del motor de venta del dos-planos. CERO duplicación:
- *   - El plan: usePlan() de la Fase C (misma fuente del gate — subscriptions.plan).
- *   - El pago: api.post('/payments/flow/create') — el MISMO service del overlay
- *     (PaymentRequiredOverlay/Header), con targetPlan:'FULL' para el upgrade.
- *   - El estado: query COMPARTIDA ['billing','status'] (#218 P0-1) — mientras
- *     hay viaje a Flow pendiente (upgrade o retorno de pago), ESTA página
- *     sostiene el ciclo de 30s; sin viaje, lector pasivo.
- *
- * Estados:
- *   - BÁSICO        → LA TARJETA DE UPGRADE (los desbloqueos + CTA vendedor).
- *   - PAST_DUE      → CTA "Pagar ahora" (flujo EXISTENTE del overlay, sin targetPlan).
- *   - TRIAL VENCIDO → CTA "Pagar ahora" TAMBIÉN (HOTFIX #218 P1-4: el limbo
- *                     entre la expiración y el tick PAST_DUE del dunning ya no
- *                     existe — status TRIAL + trialActive false = vencido).
- *   - FULL   → su plan y fecha, SIN CTA de upgrade (nada que venderles).
- *   - Upgrade listo → "¡Ya eres Full!" con CTA al POS (la venta cerrada).
+ * LOTE-PLAN-UNICO: el local ve y paga SOLO su plan, al precio de su ficha. No puede subir, bajar ni elegir plan: eso
+ * lo hace BullWeb desde el Superadmin y corre desde el próximo cobro (charge.scheduled).
+ *   - El estado: query COMPARTIDA ['billing','status'] (#218 P0-1); solo al volver de Flow sostiene el ciclo de 30s.
+ *   - PAST_DUE, gracia o trial vencido → "Pagar ahora" (POST /payments/flow/create sin cuerpo).
  *
  * ESTILO CLARO PERMANENTE — prohibido dark (regla de la fase).
  */
-
-// Flag del viaje a Flow: el click setea, la confirmación (webhook → plan FULL)
-// limpia. Sobrevive al redirect de Flow para que la vuelta a /subscription
-// dispare la verificación inmediata (patrón del overlay).
-const UPGRADE_FLAG = 'subscription_upgrade_pending';
-
-const TODO_UNLOCKS: { icon: 'check' | 'star'; text: string }[] = [
-  { icon: 'star', text: 'Boletas electrónicas al SII — $0 por documento' },
-  // HOTFIX 262: carta QR con pedidos y App Mesero salieron de la lista — incluidas en Básico.
-  { icon: 'check', text: 'KDS — pantalla de cocina en tiempo real' },
-  { icon: 'check', text: 'Inventario, fichas técnicas y alertas de stock' },
-  { icon: 'check', text: 'Clientes, Fidelización y Campañas' }, // HOTFIX 278: Cupones incluidos en Básico
-  { icon: 'check', text: 'Control de asistencia con kiosco' },
-  { icon: 'check', text: 'Mapeo de Delivery (Uber Eats, PedidosYa)' },
-];
 
 // ─── Componente ───────────────────────────────────────────────────────────────
 
 export default function Subscription() {
   const { isBasico } = usePlan();
 
-  // (P0-1) La única fuente: la query compartida. Esta página sostiene el ciclo
-  // de 30s SOLO mientras espera confirmación de un pago (flag de upgrade o
-  // retorno de Flow); en visita normal es lectora pasiva del cache global.
-  const awaitingUpgrade =
-    typeof window !== 'undefined' && sessionStorage.getItem(UPGRADE_FLAG) === '1';
   const retornoPago =
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('success') === 'true';
 
-  const billingQ = useBillingStatus({ poll: isBasico || awaitingUpgrade || retornoPago });
+  const billingQ = useBillingStatus({ poll: retornoPago });
   const billingStatus = (billingQ.data ?? null) as BillingStatus | null;
   const loading = billingQ.isLoading;
   const loadError = billingQ.isError;
 
-  // HOTFIX 306 (B7-01): pagar, cambiar de plan y cancelar = solo quien tiene billing.manage (el Administrador)
+  // HOTFIX 306 (B7-01): pagar y cancelar = solo quien tiene billing.manage (el Administrador)
   const perms: string[] = useAuthStore((s) => ((s.user as any)?.role?.permissions ?? []) as string[]);
   const canBill = perms.includes('ALL_PERMISSIONS') || perms.includes('billing.manage');
   const [cancelText, setCancelText] = useState('');
 
-  const [paying,   setPaying]   = useState<'upgrade' | 'renewal' | null>(null);
-  const [upgraded, setUpgraded] = useState(false);
+  const [paying,   setPaying]   = useState(false);
   const [error,    setError]    = useState<string | null>(null);
-
-  // ── Verificación del upgrade desde el cache compartido (cero fetch propio) ──
-  useEffect(() => {
-    if (!billingStatus) return;
-    const plan   = billingStatus.subscription?.plan ?? billingStatus.plan;
-    const status = billingStatus.status;
-    // LOTE 345-B: un Full en gracia (plan vencido) no es un upgrade recien pagado: sin esto se ocultaba "Pagar ahora".
-    // LOTE-PLANES: el aviso es solo tras un pago de upgrade o el retorno de Flow; un local que ya era Full ve su plan y su proximo cobro.
-    if ((awaitingUpgrade || retornoPago) && plan === 'FULL' && billingStatus.inGrace !== true && (status === 'ACTIVE' || (status === 'TRIAL' && billingStatus.trialActive))) { // HOTFIX 402
-      sessionStorage.removeItem(UPGRADE_FLAG);
-      setUpgraded(true);
-    }
-  }, [billingStatus, awaitingUpgrade, retornoPago]);
 
   // Mensajes de retorno de Flow (query params) — solo al montar.
   useEffect(() => {
@@ -124,41 +78,17 @@ export default function Subscription() {
     }
   }, []);
 
-  // ── UPGRADE BÁSICO→FULL (Fase D1 viva): el MISMO service del overlay con
-  // targetPlan — PENDING 34.000 concept 'UPGRADE_PLAN:FULL', webhook aplica
-  // FULL +30 días (V1 sin prorrateo, sellado en D1).
-  const handleUpgrade = useCallback(async () => {
-    try {
-      setError(null);
-      setPaying('upgrade');
-      sessionStorage.setItem(UPGRADE_FLAG, '1');
-      const response = await api.post<{ flowUrl: string }>('/payments/flow/create', {
-        targetPlan: 'FULL',
-      });
-      window.location.href = response.data.flowUrl;
-    } catch (err: any) {
-      // Sin viaje a Flow no hay upgrade que esperar — el flag se retira.
-      sessionStorage.removeItem(UPGRADE_FLAG);
-      setError(err.message ?? 'Error al generar el link de pago. Intenta nuevamente.');
-      setPaying(null);
-    }
-  }, []);
-
-  // ── Renovación/reactivación: el flujo EXISTENTE del overlay (SIN targetPlan
-  // → cobra la ficha del tenant). Reutilizado tal cual — cero duplicación.
-  // #218 P0-3: viaja con timeout honesto de 60s (api.ts).
-  // LOTE 345-B: con el flag elegir_plan del local, el mismo boton abre el selector de plan (monto del backend);
-  // sin flag, usePlanChoicePay hace el POST sin cuerpo de siempre.
-  const onRenewalError = useCallback((err: any) => {
-    setError(err?.message ?? 'Error al generar el link de pago. Intenta nuevamente.');
-  }, []);
-  const renewalPay = usePlanChoicePay(onRenewalError);
+  // LOTE-PLAN-UNICO: POST sin cuerpo; el backend cobra el plan y el precio del local.
   const handlePayRenewal = useCallback(async () => {
     setError(null);
-    setPaying('renewal');
-    const r = await renewalPay.startPay();
-    if (r !== 'redirect') setPaying(null);
-  }, [renewalPay]);
+    setPaying(true);
+    try {
+      await goToFlow();
+    } catch (err: any) {
+      setError(err?.message ?? 'Error al generar el link de pago. Intenta nuevamente.');
+      setPaying(false);
+    }
+  }, []);
 
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
 
@@ -177,9 +107,10 @@ export default function Subscription() {
 
   // Nombres viejos→FULL como el backend lo resuelve (normalizePlan de la Fase A).
   const planDisplay = planLabel(billingStatus?.subscription?.plan ?? billingStatus?.plan ?? (isBasico ? 'BASICO' : 'FULL')); // TAREA 332: mapa unico
-  const priceFmt    = billingStatus?.priceCLP
-    ? `$${billingStatus.priceCLP.toLocaleString('es-CL')}`
-    : null;
+  // Precio del periodo en curso (ficha); el del proximo cobro va en charge y solo difiere con un cambio programado
+  const fichaPrice  = billingStatus?.subscription?.priceCLP || billingStatus?.priceCLP;
+  const priceFmt    = fichaPrice ? clp(fichaPrice) : null;
+  const charge      = billingStatus?.charge;
   const periodEnd = billingStatus?.subscription?.currentPeriodEnd;
 
   // HOTFIX #218 (P1-4) — EL LIMBO CERRADO: TRIAL con trialActive=false es un
@@ -210,30 +141,6 @@ export default function Subscription() {
             Gestión completa para tu negocio gastronómico. Sin costos ocultos.
           </p>
         </div>
-
-        {/* ══ LA VENTA CERRADA — "¡Ya eres Full!" (polling confirmó el upgrade) ══ */}
-        {upgraded && (
-          <div className="mb-8 p-8 bg-white border border-slate-200 rounded-2xl shadow-sm text-center">
-            <div className="mx-auto mb-5 w-16 h-16 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center">
-              <PartyPopper className="w-8 h-8 text-slate-700" />
-            </div>
-            <h2 className="text-3xl font-bold text-gray-900 mb-2">
-              ¡Ya eres FULL!
-            </h2>
-            <p className="text-gray-600 max-w-md mx-auto mb-6">
-              Tu upgrade está confirmado. Todos los módulos de BullWeb quedaron
-              desbloqueados ahora mismo: boletas al SII, cocina conectada,
-              fidelización y más.
-            </p>
-            <Link
-              to="/restaurant"
-              className="inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-white text-slate-700 text-sm font-bold hover:bg-slate-50 transition-colors shadow-lg  border border-slate-300"
-            >
-              <Rocket className="w-4 h-4" />
-              Ir al POS
-            </Link>
-          </div>
-        )}
 
         {/* ══ (P1-4c) ERROR HONESTO — la ficha NUNCA desaparece silenciosamente ══ */}
         {!loading && loadError && !billingStatus && (
@@ -336,6 +243,12 @@ export default function Subscription() {
               </div>
             )}
 
+            {charge?.scheduled && (
+              <p className="mt-4 p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-700" data-testid="sub-cambio-programado">
+                Desde tu próximo cobro tu plan será <b>{charge.label}</b> por <b>{clp(charge.priceCLP)}</b>/mes.
+              </p>
+            )}
+
             {/* Trial: aviso preventivo (banner existente, conservado) */}
             {billingStatus.trialActive && (
               <div className="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-3">
@@ -352,7 +265,7 @@ export default function Subscription() {
         )}
 
         {/* ══ (P1-4a) PAGAR — PAST_DUE **y** el limbo del trial vencido ══ */}
-        {!loading && debePagar && !upgraded && (
+        {!loading && debePagar && (
           <div className="mb-8 p-5 bg-red-50 border border-red-200 rounded-2xl">
             <div className="flex items-center justify-between flex-wrap gap-4">
               <div className="flex items-center gap-3">
@@ -372,13 +285,14 @@ export default function Subscription() {
                   </p>
                 </div>
               </div>
+              {charge && <PlanPrice charge={charge} />}
               <button
                 onClick={handlePayRenewal}
-                disabled={paying !== null || !canBill}
+                disabled={paying || !canBill}
                 data-testid="sub-pagar"
-                className="min-h-[44px] px-6 py-3 bg-red-600 text-white rounded-xl font-bold hover:bg-red-700 disabled:opacity-60 flex items-center gap-2 transition-colors"
+                className="min-h-[44px] px-6 py-3 bg-[#F97316] text-white rounded-xl font-bold hover:bg-orange-600 disabled:opacity-60 flex items-center gap-2 transition-colors"
               >
-                {paying === 'renewal' ? (
+                {paying ? (
                   <>
                     <Loader2 size={18} className="animate-spin" />
                     Generando link...
@@ -394,64 +308,8 @@ export default function Subscription() {
           </div>
         )}
 
-        {/* ══ BÁSICO — LA TARJETA DE UPGRADE (el candado es una oferta) ══ */}
-        {!loading && isBasico && !upgraded && (
-          <div className="mb-8 p-6 rounded-2xl shadow-lg text-slate-900">
-            <div className="flex items-start justify-between flex-wrap gap-4 mb-1">
-              <div className="flex items-center gap-4">
-                <div className="p-3 bg-white/20 rounded-xl">
-                  <Rocket size={28} />
-                </div>
-                <div>
-                  <h3 className="text-xl font-bold">Desbloquea el plan FULL</h3>
-                  <p className="text-slate-500 text-sm">
-                    Tu BÁSICO funciona. El FULL lo multiplica — todo BullWeb por $34.000/mes.
-                  </p>
-                </div>
-              </div>
-            </div>
-            <ul className="mt-5 grid sm:grid-cols-2 gap-x-6 gap-y-2">
-              {TODO_UNLOCKS.map(f => (
-                <li key={f.text} className="flex items-center gap-2 text-sm text-white">
-                  {f.icon === 'star'
-                    ? <Sparkles size={15} className="flex-shrink-0 text-amber-200" />
-                    : <CheckCircle size={15} className="flex-shrink-0" />}
-                  {f.text}
-                </li>
-              ))}
-            </ul>
-            <div className="mt-6 flex items-center flex-wrap gap-4">
-              <button
-                onClick={handleUpgrade}
-                disabled={paying !== null || !canBill}
-                className="min-h-[44px] px-6 py-3 bg-white text-slate-700 rounded-xl font-bold hover:bg-slate-100 disabled:opacity-60 flex items-center gap-2 transition-colors"
-              >
-                {paying === 'upgrade' ? (
-                  <>
-                    <Loader2 size={18} className="animate-spin" />
-                    Generando link...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles size={18} />
-                    Mejorar a FULL $34.000/mes
-                  </>
-                )}
-              </button>
-              <p className="text-slate-500 text-xs">
-                Todo lo del Básico sigue incluido. Sin permanencia — cancela cuando quieras.
-              </p>
-            </div>
-            {awaitingUpgrade && (
-              <p className="mt-3 text-slate-500 text-xs italic">
-                Verificando tu pago cada 30 segundos… al confirmarse, esta pantalla se convertirá en tu bienvenida al plan FULL.
-              </p>
-            )}
-          </div>
-        )}
-
-        {/* ══ FULL — su plan y fecha, SIN CTA de upgrade ══ */}
-        {!loading && !isBasico && billingStatus?.status !== 'PAST_DUE' && !trialVencido && !upgraded && (
+        {/* ══ FULL — su plan y fecha ══ */}
+        {!loading && !isBasico && billingStatus?.status !== 'PAST_DUE' && !trialVencido && (
           <div className="mb-8 p-5 bg-slate-50 border border-slate-200 rounded-2xl flex items-center gap-3">
             <CheckCircle className="text-slate-500 flex-shrink-0" size={20} />
             <p className="text-sm text-slate-700">
@@ -468,18 +326,18 @@ export default function Subscription() {
         {/* Trial FULL VIGENTE que quiere pagar ya — el flujo existente, discreto */}
         {!loading && !isBasico && billingStatus?.status === 'TRIAL' && !trialVencido && (
           <div className="mb-8 text-center">
+            {charge && <PlanPrice charge={charge} />}
             <button
               onClick={handlePayRenewal}
-              disabled={paying !== null || !canBill}
+              disabled={paying || !canBill}
               className="min-h-[44px] text-sm text-gray-500 hover:text-gray-700 underline underline-offset-2 disabled:opacity-60"
             >
-              {paying === 'renewal' ? 'Generando link...' : 'Pagar suscripción ahora'}
+              {paying ? 'Generando link...' : 'Pagar suscripción ahora'}
             </button>
           </div>
         )}
 
         {/* HOTFIX 306 (B7-01): cancelar exige escribir CANCELAR (modal por portal, z-100) */}
-        {renewalPay.modal}
         {cancelConfirmOpen && createPortal(
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 text-slate-900">
             <div className="absolute inset-0 bg-black/50" onClick={() => { setCancelConfirmOpen(false); setCancelText(''); }} />
@@ -517,7 +375,7 @@ export default function Subscription() {
 
         {!canBill && (
           <p className="mb-6 text-sm text-gray-500 text-center">
-            Solo el administrador del local puede pagar, cambiar el plan o cancelar la suscripción.
+            Solo el administrador del local puede pagar o cancelar la suscripción.
           </p>
         )}
 

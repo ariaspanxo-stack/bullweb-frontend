@@ -1,5 +1,5 @@
--- LOTE 345: precondicion de F15 y F16 en bullweb_test (sandbox 6c9d34d2): plan Full 34.000 vencido ayer (dentro de la gracia de 3 dias).
--- Variable psql "flag": true (F15, elegir plan encendido) o false (F16, todo igual que hoy). Guarda los valores originales en
+-- LOTE 345 / LOTE-PLAN-UNICO: precondicion de F15, F17 y F18 en bullweb_test (sandbox 6c9d34d2): plan Full 29.000 vencido ayer (dentro de la gracia de 3 dias).
+-- Variable psql "flag": true a proposito (el flag elegir_plan ya no hace nada). Guarda los valores originales en
 -- _e2e_f15_bk y solo parte del estado base de la copia (FULL 29.000, sin flag, sin respaldo previo); si no, aborta sin tocar nada.
 DO $$
 BEGIN
@@ -12,7 +12,7 @@ END $$;
 CREATE TABLE _e2e_f15_bk AS
   SELECT s."currentPeriodEnd" AS cpe, s.status AS sub_status, t.settings AS settings, t.status::text AS t_status
     FROM subscriptions s JOIN tenants t ON t.id = s."tenantId" WHERE s."tenantId" = '6c9d34d2-29d0-4094-93a8-9abd1f5c9568';
-UPDATE subscriptions SET plan = 'FULL', "priceCLP" = 34000, "currentPeriodEnd" = now() - interval '1 day', status = 'ACTIVE'
+UPDATE subscriptions SET plan = 'FULL', "priceCLP" = 29000, "currentPeriodEnd" = now() - interval '1 day', status = 'ACTIVE'
  WHERE "tenantId" = '6c9d34d2-29d0-4094-93a8-9abd1f5c9568';
 UPDATE tenants SET status = 'ACTIVE', settings = COALESCE(settings, '{}'::jsonb) || jsonb_build_object('elegir_plan', :flag)
  WHERE id = '6c9d34d2-29d0-4094-93a8-9abd1f5c9568';

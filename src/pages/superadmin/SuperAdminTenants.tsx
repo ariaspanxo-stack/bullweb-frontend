@@ -121,7 +121,6 @@ export default function SuperAdminTenants() {
   const [selectedTenant, setSelected]     = useState<Tenant | null>(null);
   const [impersonateTarget, setImpersonateTarget] = useState<Tenant | null>(null);
   const [deleteTarget, setDeleteTarget]   = useState<Tenant | null>(null);
-  const [planChangeConfirm, setPlanChangeConfirm] = useState<{ tenant: Tenant; plan: string } | null>(null);
   const [suspendTarget, setSuspendTarget] = useState<Tenant | null>(null); // HOTFIX 294
 
   const { data: tenantsResp, isLoading, refetch } = useQuery({
@@ -168,18 +167,13 @@ export default function SuperAdminTenants() {
     onSuccess:  (_d, { days }) => { qc.invalidateQueries({ queryKey: ['superadmin'] }); toast.success(`Trial extendido ${days} días`); },
     onError:    () => toast.error('Error al extender trial'),
   });
-  const changePlanMut = useMutation({
-    mutationFn: ({ id, plan }: { id: string; plan: string }) => superadminService.changePlan(id, plan),
-    onSuccess:  () => { qc.invalidateQueries({ queryKey: ['superadmin'] }); toast.success('Plan actualizado'); },
-    onError:    () => toast.error('Error al cambiar plan'),
-  });
   const deleteMut = useMutation({
     mutationFn: (id: string) => superadminService.deleteTenant(id),
     onSuccess:  () => { qc.invalidateQueries({ queryKey: ['superadmin'] }); toast.success('Tenant eliminado'); },
     onError:    (e: any) => toast.error(e?.message || 'Error al eliminar tenant'),
   });
 
-  const isBusy = suspendMut.isPending || activateMut.isPending || extendMut.isPending || changePlanMut.isPending || archiveMut.isPending || unarchiveMut.isPending;
+  const isBusy = suspendMut.isPending || activateMut.isPending || extendMut.isPending || archiveMut.isPending || unarchiveMut.isPending;
 
   // Filtrar + ordenar
   const filtered = useMemo(() => {
@@ -286,20 +280,6 @@ export default function SuperAdminTenants() {
         variant="danger"
         onConfirm={() => { const t = deleteTarget!; setDeleteTarget(null); deleteMut.mutate(t.id); }}
         onCancel={() => setDeleteTarget(null)}
-      />
-
-      {/* Confirm cambio de plan */}
-      <ConfirmModal
-        isOpen={!!planChangeConfirm}
-        title={`¿Cambiar plan de "${planChangeConfirm?.tenant?.name}"?`}
-        message={`Se cambiará el plan a ${planLabel(planChangeConfirm?.plan)}.`}
-        confirmLabel="Sí, cambiar"
-        variant="warning"
-        onConfirm={() => {
-          if (planChangeConfirm) changePlanMut.mutate({ id: planChangeConfirm.tenant.id, plan: planChangeConfirm.plan });
-          setPlanChangeConfirm(null);
-        }}
-        onCancel={() => setPlanChangeConfirm(null)}
       />
 
       {/* Encabezado */}
@@ -557,20 +537,6 @@ export default function SuperAdminTenants() {
                             <Button variant="primary" size="sm" onClick={() => handleImpersonate(t)}>
                               <Eye className="w-3 h-3" />Entrar
                             </Button>
-
-                            {/* Cambiar plan */}
-                            <select
-                              defaultValue=""
-                              onChange={e => {
-                                if (e.target.value) setPlanChangeConfirm({ tenant: t, plan: e.target.value });
-                                e.currentTarget.value = '';
-                              }}
-                              className="text-xs px-2 py-1 rounded-md bg-brand-500/10 hover:bg-brand-500/20 text-brand-400 border border-brand-500/20 cursor-pointer focus:outline-none transition-colors"
-                            >
-                              <option value="" disabled>Plan ▼</option>
-                              <option value="BASICO">BÁSICO</option>
-                              <option value="FULL">FULL</option>
-                            </select>
 
                             {t.status === 'TRIAL' && (
                               <Button variant="secondary" size="sm" onClick={() => extendMut.mutate({ id: t.id, days: 7 })} disabled={isBusy}>

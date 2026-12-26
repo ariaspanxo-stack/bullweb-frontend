@@ -1,5 +1,4 @@
-import { Lock, Sparkles, Check, ArrowRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Lock, Check } from 'lucide-react';
 import { usePlan } from '@/hooks/usePlan';
 
 /**
@@ -7,7 +6,7 @@ import { usePlan } from '@/hooks/usePlan';
  *
  * Clon estructural de PermissionGuard (mismo contrato de guard de ruta), pero
  * el gate es el PLAN del tenant, no el permiso del usuario:
- *   - plan BASICO  → pantalla premium "Mejora a Full" (el vendedor del upgrade).
+ *   - plan BASICO  → pantalla "Incluido en Full" (LOTE-PLAN-UNICO: el plan lo cambia BullWeb).
  *   - plan FULL / nombres viejos (STARTER/PRO/ENTERPRISE/null) → guard
  *     TRANSPARENTE: no notan nada.
  *   - Mesas vive en el POS y desde el hotfix mesas-básico es parte del plan
@@ -85,18 +84,17 @@ export function PlanGuard({ children, feature, module }: PlanGuardProps) {
             Plan Básico
           </p>
           <h2 className="text-2xl font-bold text-gray-900 mb-2">
-            Mejora a Full
+            Incluido en el plan Full
           </h2>
           <p className="text-sm text-gray-500 leading-relaxed max-w-sm mx-auto">
-            Este módulo está incluido en el plan Full. Desbloquéalo junto a todo
-            el resto de BullWeb y lleva tu restaurante al siguiente nivel.
+            Tu plan no incluye este módulo. Si lo necesitas, escribe a BullWeb.
           </p>
         </div>
 
         {/* Lista de desbloqueos */}
         <div className="px-8 py-7">
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-4">
-            Con Full desbloqueas
+            El plan Full incluye
           </p>
           <ul className="space-y-3">
             {TODO_UNLOCKS.map(feature => (
@@ -110,20 +108,6 @@ export function PlanGuard({ children, feature, module }: PlanGuardProps) {
           </ul>
         </div>
 
-        {/* CTA — el vendedor */}
-        <div className="px-8 pb-8">
-          <Link
-            to="/subscription"
-            className="w-full flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-gray-900 text-white text-sm font-bold hover:bg-gray-800 active:bg-gray-950 transition-colors"
-          >
-            <Sparkles className="w-4 h-4" />
-            Mejorar a Full $34.000/mes
-            <ArrowRight className="w-4 h-4" />
-          </Link>
-          <p className="mt-3 text-center text-[11px] text-gray-400">
-            Todo lo del plan Básico sigue incluido — sin perder nada.
-          </p>
-        </div>
       </div>
     </div>
   );

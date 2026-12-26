@@ -31,6 +31,11 @@ export interface TenantModuleStateFE {
   planDefault: boolean;
 }
 
+/** LOTE-PLAN-UNICO: lo que paga el local en su proximo cobro. listPriceCLP: precio normal del Full, solo si el del local es menor. */
+export interface BillingCharge {
+  plan: 'BASICO' | 'FULL'; label: string; priceCLP: number; listPriceCLP: number | null; scheduled: boolean;
+}
+
 export interface BillingStatusData {
   plan?:         string | null;
   status?:       string;   // ACTIVE | TRIAL | PAST_DUE | SUSPENDED | CANCELLED
@@ -39,6 +44,8 @@ export interface BillingStatusData {
   trialEndsAt?:  string | null;
   /** Hotfix #199-1: precio EFECTIVO de la ficha (DISPLAY = COBRO). */
   priceCLP?:     number;
+  /** LOTE-PLAN-UNICO (undefined en backends previos). */
+  charge?:       BillingCharge;
   /** Hotfix #277: motivo del bloqueo (null si no esta bloqueado). */
   expiredReason?: 'TRIAL_ENDED' | 'SUBSCRIPTION_EXPIRED' | null;
   /** HOTFIX #230: features del plan EFECTIVO (plan_config via getStatus) —

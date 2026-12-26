@@ -8,7 +8,7 @@ import {
   ArrowLeft, Building2, Users, ShoppingBag, CreditCard, Calendar,
   CalendarDays, Clock, TrendingUp, Printer, FileText, Plus, Trash2, RefreshCw,
   ExternalLink, MessageCircle, Settings, AlertTriangle, CheckCircle,
-  XCircle, ChevronDown, Hourglass,
+  XCircle, Hourglass,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import superadminService from '@/services/superadmin/superadminService';
@@ -247,7 +247,6 @@ export default function SuperAdminTenantDetail() {
   const [noteText,       setNoteText]       = useState('');
   const [savingNote,     setSavingNote]     = useState(false);
   const [showPayModal,   setShowPayModal]   = useState(false);
-  const [changingPlan,   setChangingPlan]   = useState(false);
   const [changingStatus, setChangingStatus] = useState(false);
   const [suspendConfirm, setSuspendConfirm] = useState(false); // HOTFIX 294
   // Hotfix #219 — Administración de período
@@ -266,19 +265,6 @@ export default function SuperAdminTenantDetail() {
     queryFn:  () => superadminService.getTenantPayments(id!),
     enabled:  !!id,
   });
-
-  // Hotfix #209: planes del dropdown desde plan_config (fuente única — NO
-  // hardcodeados). Fallback: enum completo TenantPlan si el endpoint no
-  // entrega lista.
-  const { data: plansCfg } = useQuery({
-    queryKey: ['superadmin', 'plan-config'],
-    queryFn:  () => superadminService.getPlans(),
-    staleTime: 5 * 60 * 1000,
-  });
-  const planOptions = useMemo(
-    () => (plansCfg ?? []).map((p: any) => String(p.plan).toUpperCase()),
-    [plansCfg],
-  );
 
   const tenant  = data?.tenant;
   const kpis    = data?.kpis ?? {};
@@ -313,20 +299,6 @@ export default function SuperAdminTenantDetail() {
   const sem = tenant ? semaforo(kpis.week ?? 0, tenant.status) : 'red';
   const semColor: Record<string, string> = { green: 'bg-emerald-400', yellow: 'bg-yellow-400', red: 'bg-rose-500' };
 
-
-  async function handleChangePlan(plan: string) {
-    if (!id || !plan) return;
-    setChangingPlan(true);
-    try {
-      await superadminService.changePlan(id, plan);
-      queryClient.invalidateQueries({ queryKey: ['superadmin', 'tenant-detail', id] });
-      toast.success(`Plan cambiado a ${plan}`);
-    } catch (e: any) {
-      // LOTE 325: bajar a Basico pide ver el aviso de perdidas en el bloque "Plan y precio"
-      toast.error(e?.code === 'PLAN_CHANGE_CONFIRM_REQUIRED' ? 'Le quita funciones en uso: usa Cambiar plan en el bloque Plan y precio para ver el aviso y confirmar.' : e.message);
-    }
-    finally { setChangingPlan(false); }
-  }
 
   // HOTFIX 294: suspender y reactivar son acciones explícitas (antes un toggle: "Activo" en
   // Configuración rápida SUSPENDÍA un local activo sin confirmar). Suspender solo tras confirmación.
@@ -526,23 +498,6 @@ export default function SuperAdminTenantDetail() {
               className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg shadow-sm transition-colors">
               <MessageCircle className="w-4 h-4" />WhatsApp
             </a>
-            <div className="relative group">
-              <Button
-                variant="secondary"
-                disabled={changingPlan}
-              >
-                <Settings className="w-4 h-4" />Plan <ChevronDown className="w-3 h-3" />
-              </Button>
-              <div className="absolute right-0 top-full mt-1 bg-gray-800 border border-white/10 rounded-xl shadow-2xl min-w-[140px] opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-10">
-                {/* TAREA 332: solo BÁSICO y FULL; los nombres viejos se muestran como FULL */}
-                {['BASICO', 'FULL'].filter(p => planOptions.length === 0 || planOptions.includes(p)).map(p => (
-                  <button key={p} onClick={() => handleChangePlan(p)}
-                    className={`w-full text-left min-h-[44px] px-4 py-2.5 text-sm hover:bg-white/5 transition-colors ${planLabel(sub?.plan ?? tenant.plan) === planLabel(p) ? 'text-brand-400 font-semibold' : 'text-gray-300'} first:rounded-t-xl last:rounded-b-xl`}>
-                    {planLabel(p)}
-                  </button>
-                ))}
-              </div>
-            </div>
             <Button
               variant={isSuspended ? 'secondary' : 'danger'}
               onClick={() => (isSuspended ? handleActivate() : setSuspendConfirm(true))} // HOTFIX 294
@@ -912,21 +867,7 @@ export default function SuperAdminTenantDetail() {
         <h2 className="text-sm font-semibold text-gray-300 flex items-center gap-2 mb-4">
           <Settings className="w-4 h-4 text-gray-400" />Configuración rápida
         </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {/* Plan */}
-          <div>
-            <label className="text-xs text-gray-500 mb-1 block">Plan activo</label>
-            {/* TAREA 332: BÁSICO | FULL (sin precios fijos viejos; el precio del local esta en Plan y precio) */}
-            <select
-              value={planLabel(sub?.plan ?? tenant.plan) === 'BÁSICO' ? 'BASICO' : 'FULL'}
-              onChange={e => handleChangePlan(e.target.value)}
-              disabled={changingPlan}
-              className="w-full min-h-[44px] bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-teal-500"
-            >
-              <option value="BASICO">BÁSICO</option>
-              <option value="FULL">FULL</option>
-            </select>
-          </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {/* Estado */}
           <div>
             <label className="text-xs text-gray-500 mb-1 block">Estado</label>

@@ -111,6 +111,8 @@ if [ "$MODE" = "up" ]; then
   if [ -f src/lib/gemini-usage.ts ]; then q -f "$D/_guso_migracion.sql" > /dev/null; echo "rc_migracion_guso=$?"; fi
   # LOTE-ALERTA-IMPRESORA: tabla nueva printer_alerts (down la borra)
   if [ -f src/modules/print/printer-alerts.ts ]; then q -f "$D/_impr_migracion.sql" > /dev/null; echo "rc_migracion_impr=$?"; fi
+  # LOTE-PLAN-UNICO: tabla nueva plan_changes (down la borra)
+  if [ -f src/modules/billing/plan-change.ts ]; then q -f "$D/_punico_migracion.sql" > /dev/null; echo "rc_migracion_punico=$?"; fi
   : > "$LOG"
   # El backend lo arranca run.mjs: lanzado desde este bash moria sin traza a mitad de la corrida.
   exit 0
@@ -126,6 +128,7 @@ if [ "$MODE" = "down" ]; then
   q -f "$D/_rsd_rollback.sql" > /dev/null 2>&1; echo "rc_rollback_rsd=$?" # LOTE-RESEND-DOC: idempotente
   q -f "$D/_guso_rollback.sql" > /dev/null 2>&1; echo "rc_rollback_guso=$?" # LOTE-GEMINI-USO: idempotente
   q -f "$D/_impr_rollback.sql" > /dev/null 2>&1; echo "rc_rollback_impr=$?" # LOTE-ALERTA-IMPRESORA: idempotente
+  q -f "$D/_punico_rollback.sql" > /dev/null 2>&1; echo "rc_rollback_punico=$?" # LOTE-PLAN-UNICO: idempotente
   if [ "$(q -c "SELECT count(*) FROM information_schema.tables WHERE table_name = '_bkpost_print_jobs'")" != "0" ]; then # LOTE-POST-CADENA
     q -c "BEGIN; SET LOCAL session_replication_role = replica; UPDATE print_jobs j SET status = b.status, error_msg = b.error_msg, sent_at = b.sent_at, updated_at = b.updated_at FROM _bkpost_print_jobs b WHERE b.id = j.id AND j.status = 'expired'; COMMIT; DROP TABLE _bkpost_print_jobs"
     q -f "$D/_post_rollback.sql" > /dev/null; echo "rc_rollback_post=$?"

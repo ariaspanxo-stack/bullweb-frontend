@@ -1,7 +1,7 @@
 // F15 (LOTE 345, rehecho en LOTE-PLAN-UNICO): aviso de gracia. Sandbox LOCAL en Full 29.000 vencido ayer, con el flag elegir_plan ENCENDIDO
 // a proposito: aun asi el local ve solo su plan, con $34.000 tachado y su precio en grande. No se llega a Flow: el POST se intercepta.
-import { test, expect, shot, goto, loginPanel, api, creds } from '../lib/base';
-import { assertFlow, baseURL } from '../lib/guard';
+import { test, expect, shot, goto, loginPanel, api, creds, esperarCupoGuarda } from '../lib/base';
+import { assertFlow, baseURL, SANDBOX_TENANT_ID as TA } from '../lib/guard';
 
 test('F15 aviso de gracia: el local ve solo su plan, al precio de su ficha, y paga sin elegir', async ({ page }) => {
   assertFlow('F15');
@@ -51,4 +51,63 @@ test('F15 aviso de gracia: el local ve solo su plan, al precio de su ficha, y pa
     const r = await api(page, 'POST', '/payments/flow/create', token, body);
     expect(r.status, JSON.stringify(body)).toBe(403);
   }
+});
+
+// Superadmin > ficha del local, con la API simulada (el backend real se prueba en la bateria propia): plan y precio editables, cuando corre,
+// que pierde el local, confirmar, ver lo programado y anularlo.
+test('F15 Superadmin: Cambiar plan con precio, desde el proximo cobro, y anular', async ({ page }) => {
+  assertFlow('F15');
+  test.setTimeout(150_000);
+  await esperarCupoGuarda('superadmin');
+  const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  await page.addInitScript((t) => localStorage.setItem('superadmin_token', t), `${b64({ alg: 'none' })}.${b64({ exp: Math.floor(Date.now() / 1000) + 3600 })}.x`);
+  const dueAt = '2027-01-15T15:00:00.000Z';
+  let scheduled: any = null;
+  const enviados: any[] = [];
+  await page.route('**/api/superadmin/**', async (r) => {
+    const u = new URL(r.request().url()); const m = r.request().method(); const p = u.pathname.replace('/api/superadmin', '');
+    let data: any = {};
+    if (p === `/tenants/${TA}/plan` && m === 'PATCH') {
+      const b = r.request().postDataJSON(); enviados.push(b);
+      scheduled = { toPlan: b.plan, toPrice: b.priceCLP, requestedBy: 'super@local.test', createdAt: '2026-12-26T06:00:00.000Z' };
+      data = { plan: b.plan, priceCLP: b.priceCLP, applies: 'next', dueAt };
+    } else if (p.endsWith('/plan-change')) {
+      if (m === 'DELETE') scheduled = null;
+      data = { name: 'Local de prueba', plan: 'FULL', priceCLP: 29000, applies: 'next', dueAt, scheduled };
+    } else if (p.endsWith('/plan-impact')) {
+      const to = u.searchParams.get('plan');
+      data = { from: 'FULL', to, losesSomething: to === 'BASICO', targetPriceCLP: to === 'BASICO' ? 19900 : 34000, modulesLost: [], figures: { ingredientes: 12, compras7d: 3, clientes: 40, movimientosPuntos7d: 5, estaciones: 6, estacionesSobreTope: 1 }, warnings: to === 'BASICO' ? ['Deja de ver Inventario (12 ingredientes). Los datos quedan guardados.'] : [] };
+    } else if (p.endsWith('/detail')) {
+      data = { tenant: { id: TA, name: 'Local de prueba', slug: 'local', status: 'ACTIVE', plan: 'FULL', createdAt: dueAt, trialEndsAt: dueAt, subscriptions: { plan: 'FULL', priceCLP: 29000, status: 'ACTIVE', currentPeriodEnd: dueAt } }, kpis: {}, users: [], recentOrders: [], printers: [], notes: [], chart14: [] };
+    } else if (p.endsWith('/modules')) data = { plan: 'FULL', modules: [] };
+    else if (p.endsWith('/config/plans')) data = [];
+    else if (p.endsWith('/payments')) data = { payments: [], totalPaid: 0 };
+    else if (/alerts/.test(p)) data = { alerts: [], total: 0, critical: 0 };
+    await r.fulfill({ json: { success: true, data } });
+  });
+  await page.goto(`/superadmin/tenants/${TA}`);
+  const boton = page.getByTestId('sa-cambiar-plan');
+  await expect(boton).toBeVisible({ timeout: 70000 });
+  await expect(page.getByText('Plan activo'), 'sin el selector que cambiaba el plan al tiro').toHaveCount(0);
+  await boton.scrollIntoViewIfNeeded();
+  await boton.click();
+  const modal = page.getByTestId('sa-aviso-plan');
+  await expect(modal).toBeVisible();
+  await expect(page.getByTestId('sa-confirmar-plan'), 'sin cambios no se confirma').toBeDisabled();
+  await page.getByTestId('sa-plan-BASICO').click();
+  await expect(page.getByTestId('sa-plan-precio')).toHaveValue('19900');
+  await expect(page.getByTestId('sa-plan-cuando')).toContainText('próximo cobro (15-01-2027)');
+  await expect(modal).toContainText('12 ingredientes');
+  await page.getByTestId('sa-plan-precio').fill('500');
+  await expect(page.getByTestId('sa-confirmar-plan'), 'precio fuera de rango').toBeDisabled();
+  await page.getByTestId('sa-plan-precio').fill('18.500');
+  await shot(page, 'F15', '02_superadmin_cambiar_plan');
+  await page.getByTestId('sa-confirmar-plan').click();
+  await expect(page.getByTestId('sa-plan-programado')).toContainText('$18.500', { timeout: 15000 });
+  await expect(page.getByTestId('sa-plan-programado')).toContainText('super@local.test');
+  await expect(page.getByTestId('sa-guardar-precio')).toBeDisabled();
+  expect(enviados).toEqual([{ plan: 'BASICO', priceCLP: 18500, confirm: true }]);
+  await shot(page, 'F15', '03_superadmin_programado');
+  await page.getByTestId('sa-anular-programado').click();
+  await expect(page.getByTestId('sa-plan-programado')).toHaveCount(0, { timeout: 15000 });
 });

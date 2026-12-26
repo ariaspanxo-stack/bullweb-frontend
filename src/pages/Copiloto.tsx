@@ -24,8 +24,13 @@ const EMAIL_TEXT: Record<string, string> = {
 
 const arqueo = (f: CopilotFigures) => {
   if (f.arqueo.turnos === 0) return 'Sin turno de caja cerrado';
-  if (f.arqueo.cuadrados === f.arqueo.turnos) return 'Cuadrado';
-  return `Diferencia de ${f.arqueo.diferencia < 0 ? '-' : ''}${clp(Math.abs(f.arqueo.diferencia))}`;
+  // Mismo texto que arqueoTexto del backend: el turno cerrado sin conteo va aparte, nunca como cuadrado
+  const sin = f.arqueo.sinConteo ?? 0, contados = f.arqueo.turnos - sin;
+  const cerrados = `${sin} ${sin === 1 ? 'turno cerrado' : 'turnos cerrados'} sin conteo`;
+  if (sin > 0 && contados === 0) return sin === 1 ? 'Cerrado sin conteo' : cerrados;
+  const diferencia = `Diferencia de ${f.arqueo.diferencia < 0 ? '-' : ''}${clp(Math.abs(f.arqueo.diferencia))}`;
+  if (sin > 0) return `${f.arqueo.cuadrados === contados ? `${contados} ${contados === 1 ? 'turno cuadrado' : 'turnos cuadrados'}` : diferencia} y ${cerrados}`;
+  return f.arqueo.cuadrados === f.arqueo.turnos ? 'Cuadrado' : diferencia;
 };
 
 const alertItem = (kind: CopilotAlert['kind'], it: Record<string, any>) => {

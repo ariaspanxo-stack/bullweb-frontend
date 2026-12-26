@@ -16,7 +16,7 @@ export interface CopilotFigures {
   variacionPct: number | null;
   top: { nombre: string; cantidad: number; monto: number }[];
   propinas: number;
-  arqueo: { turnos: number; cuadrados: number; diferencia: number; turnosAbiertos: number };
+  arqueo: { turnos: number; cuadrados: number; diferencia: number; turnosAbiertos: number; sinConteo?: number };
   pedidosAbiertos: number;
   devoluciones: { cantidad: number; monto: number };
 }

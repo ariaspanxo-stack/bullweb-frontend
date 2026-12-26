@@ -89,3 +89,25 @@ test('F10 Copiloto chat del dueño', async ({ page }) => {
   console.log(`F10 HALLAZGOS (${hallazgos.length}):\n${hallazgos.join('\n')}`);
   expect(hallazgos, 'hallazgos F10').toEqual([]);
 });
+
+// HOTFIX-COPILOTO-CONTEO: la tarjeta del resumen dice "sin conteo" aparte, nunca "Cuadrado". Resumenes simulados en el navegador; no toca la BD.
+test('F10 resumen: turno cerrado sin conteo aparte, nunca cuadrado', async ({ page }) => {
+  test.setTimeout(200_000);
+  await loginPanel(page, creds().admin);
+  const dia = (n: number, arqueo: object) => ({ id: `d${n}`, businessDate: `2027-01-0${n}`, trigger: 'cron', source: 'tabla', narrative: null, emailStatus: 'enviado', emailSentAt: null, waLink: 'https://wa.me/?text=x', createdAt: `2027-01-0${n}T06:00:00Z`,
+    figures: { fecha: `2027-01-0${n}`, ventas: 1000, pedidos: 1, ticket: 1000, ventasSemanaAnterior: 0, variacionPct: null, top: [], propinas: 0, pedidosAbiertos: 0, devoluciones: { cantidad: 0, monto: 0 }, arqueo: { turnosAbiertos: 0, ...arqueo } } });
+  const casos: [object, string][] = [
+    [{ turnos: 1, cuadrados: 0, diferencia: 0, sinConteo: 1 }, 'Cerrado sin conteo'],
+    [{ turnos: 3, cuadrados: 1, diferencia: 0, sinConteo: 2 }, '1 turno cuadrado y 2 turnos cerrados sin conteo'],
+    [{ turnos: 2, cuadrados: 0, diferencia: -1500, sinConteo: 1 }, 'Diferencia de -$1.500 y 1 turno cerrado sin conteo'],
+    [{ turnos: 1, cuadrados: 1, diferencia: 0 }, 'Cuadrado'], // resumen guardado antes del cambio
+  ];
+  await page.route('**/api/copilot/settings', (r) => (r.request().method() === 'GET' ? r.fulfill({ json: { success: true, data: { enabled: true, summaryEmail: null } } }) : r.fallback()));
+  for (const [arqueo, texto] of casos) {
+    await page.route('**/api/copilot/history*', (r) => r.fulfill({ json: { success: true, data: { digests: [dia(1, arqueo)], alerts: [], unread: 0 } } }));
+    await goto(page, '/copiloto');
+    await expect(page.getByText(texto, { exact: true }).first(), texto).toBeVisible();
+    if (texto !== 'Cuadrado') await expect(page.getByText('Cuadrado', { exact: true })).toHaveCount(0);
+    await shot(page, F, `10_resumen_${casos.findIndex((c) => c[1] === texto) + 1}`);
+  }
+});

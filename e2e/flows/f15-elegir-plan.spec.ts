@@ -103,6 +103,8 @@ test('F15 Superadmin: Cambiar plan con precio, desde el proximo cobro, y anular'
   await page.getByTestId('sa-plan-precio').fill('500');
   await expect(page.getByTestId('sa-confirmar-plan'), 'precio fuera de rango').toBeDisabled();
   await page.getByTestId('sa-plan-precio').fill('18.500');
+  // el modal va por portal: sin data-superadmin el texto del precio queda oscuro sobre oscuro
+  expect(await page.getByTestId('sa-plan-precio').evaluate((e) => Math.min(...(getComputedStyle(e).color.match(/\d+/g) ?? ['0']).slice(0, 3).map(Number)))).toBeGreaterThan(180);
   await shot(page, 'F15', '02_superadmin_cambiar_plan');
   await page.getByTestId('sa-confirmar-plan').click();
   await expect(page.getByTestId('sa-plan-programado')).toContainText('$18.500', { timeout: 15000 });

@@ -167,7 +167,7 @@ function PlanChangeModal({ tenantId, change, busy, onClose, onConfirm }: {
   const f = impact?.figures;
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 px-4" role="dialog" aria-modal="true" data-testid="sa-aviso-plan">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 px-4" data-superadmin role="dialog" aria-modal="true" data-testid="sa-aviso-plan">
       <div className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-gray-900 border border-white/10 rounded-2xl p-6 shadow-2xl">
         <h4 className="text-lg font-bold text-gray-100 mb-1">Cambiar plan</h4>
         <p className="text-sm text-gray-400 mb-4">Hoy: <b className="text-gray-200">{planLabel(change.plan)} por {fmtCLP(change.priceCLP)}/mes</b></p>

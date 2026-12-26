@@ -13,6 +13,17 @@ interface CreatedResult {
   adminEmail: string;
 }
 
+// LOTE-SA-PRECIO: precio con que parte la ficha segun el plan; siempre editable.
+const DEFAULT_PRICE: Record<string, number> = { FULL: 29000, BASICO: 19900 };
+const PRICE_MAX = 1000000;
+/** Acepta "29000", "29.000" y "$29.000"; null si no es un entero mayor que 0. */
+function parsePrice(text: string): number | null {
+  const t = text.trim().replace(/^\$\s*/, '');
+  if (!/^(\d+|\d{1,3}(\.\d{3})+)$/.test(t)) return null;
+  const n = Number(t.replace(/\./g, ''));
+  return n > 0 && n <= PRICE_MAX ? n : null;
+}
+
 export default function SuperAdminNewTenant() {
   const navigate  = useNavigate();
   const qc        = useQueryClient();
@@ -30,11 +41,13 @@ export default function SuperAdminNewTenant() {
   const activePlans = (plansCfg ?? []).filter((p: any) => p.isActive);
   const fmt = (n: number) => new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(n);
 
-  const [form, setForm] = useState<CreateTenantDTO>({
+  const [form, setForm] = useState<Omit<CreateTenantDTO, 'priceCLP'>>({
     name: '', slug: '', plan: 'FULL', adminEmail: '', adminName: '',
   });
+  const [price, setPrice] = useState(String(DEFAULT_PRICE.FULL));
+  const priceCLP = parsePrice(price);
 
-  const set = (field: keyof CreateTenantDTO) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+  const set = (field: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     let val = e.target.value;
     if (field === 'slug') val = val.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-');
     setForm(prev => ({ ...prev, [field]: val }));
@@ -56,7 +69,10 @@ export default function SuperAdminNewTenant() {
     if (!form.name || !form.slug || !form.adminEmail || !form.adminName) {
       toast.error('Completa todos los campos'); return;
     }
-    mutation.mutate(form);
+    if (priceCLP === null) {
+      toast.error('Escribe un precio mayor que 0'); return;
+    }
+    mutation.mutate({ ...form, priceCLP });
   }
 
   function copyToClipboard(text: string) {
@@ -160,7 +176,7 @@ export default function SuperAdminNewTenant() {
             ) : (
               <div className="grid grid-cols-2 gap-2">
                 {activePlans.map((p: any) => (
-                  <button type="button" key={p.plan} onClick={() => setForm(prev => ({ ...prev, plan: p.plan }))}
+                  <button type="button" key={p.plan} onClick={() => { setForm(prev => ({ ...prev, plan: p.plan })); if (p.plan !== form.plan) setPrice(String(DEFAULT_PRICE[p.plan] ?? p.priceCLP)); }} data-testid={`sa-nuevo-plan-${p.plan}`}
                     className={`border rounded-lg p-3 text-left transition-colors ${
                       form.plan === p.plan ? 'border-brand-500 bg-brand-500/10' : 'border-white/10 bg-gray-950 hover:border-white/20'
                     }`}>
@@ -171,6 +187,15 @@ export default function SuperAdminNewTenant() {
               </div>
             )}
           </div>
+
+          <label className="block">
+            <span className="block text-sm text-gray-400 mb-1.5">Precio mensual en pesos *</span>
+            <input type="text" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} data-testid="sa-nuevo-precio"
+              className="w-full min-h-[44px] bg-gray-950 border border-white/10 rounded-lg px-3 py-2.5 text-sm font-bold text-gray-200 focus:border-brand-500 focus:ring-1 focus:ring-brand-500 focus:outline-none transition-colors" />
+            {priceCLP === null
+              ? <span className="block text-xs text-rose-400 mt-1">Escribe un número entero mayor que 0, hasta {fmt(PRICE_MAX)}.</span>
+              : <span className="block text-xs text-gray-500 mt-1">Este local pagará <b>{fmt(priceCLP)}</b> al mes, IVA incluido. Es lo que cobra Flow.</span>}
+          </label>
         </div>
 
         {/* Administrador inicial */}

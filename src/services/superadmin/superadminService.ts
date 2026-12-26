@@ -197,6 +197,7 @@ export interface CreateTenantDTO {
   name: string;
   slug: string;
   plan: string;
+  priceCLP: number; // LOTE-SA-PRECIO: queda en la ficha, es lo que cobra Flow
   adminEmail: string;
   adminName: string;
 }

@@ -115,3 +115,43 @@ test('F15 Superadmin: Cambiar plan con precio, desde el proximo cobro, y anular'
   await page.getByTestId('sa-anular-programado').click();
   await expect(page.getByTestId('sa-plan-programado')).toHaveCount(0, { timeout: 15000 });
 });
+
+// LOTE-SA-PRECIO: Superadmin > Nuevo cliente, con la API simulada (no crea locales): precio prellenado por plan, editable y validado.
+test('F15 Superadmin: crear local con precio prellenado y editable', async ({ page }) => {
+  assertFlow('F15');
+  test.setTimeout(150_000);
+  await esperarCupoGuarda('superadmin');
+  const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  await page.addInitScript((t) => localStorage.setItem('superadmin_token', t), `${b64({ alg: 'none' })}.${b64({ exp: Math.floor(Date.now() / 1000) + 3600 })}.x`);
+  const enviados: any[] = [];
+  await page.route('**/api/superadmin/**', async (r) => {
+    const p = new URL(r.request().url()).pathname.replace('/api/superadmin', '');
+    if (p === '/tenants' && r.request().method() === 'POST') { enviados.push(r.request().postDataJSON()); await r.fulfill({ status: 409, json: { success: false, error: 'El slug ya está en uso' } }); return; }
+    const data: any = p.endsWith('/config/plans') ? [{ id: '1', plan: 'BASICO', displayName: 'Básico', priceCLP: 19900, isActive: true }, { id: '2', plan: 'FULL', displayName: 'Full', priceCLP: 34000, isActive: true }] : /alerts/.test(p) ? { alerts: [], total: 0, critical: 0 } : {};
+    await r.fulfill({ json: { success: true, data } });
+  });
+  await page.goto('/superadmin/tenants/new');
+  const precio = page.getByTestId('sa-nuevo-precio');
+  await expect(precio, 'Full prellenado').toHaveValue('29000', { timeout: 70000 });
+  await page.getByPlaceholder('Ej: Restaurante La Canoa').fill('Local E2E');
+  await page.getByPlaceholder('la-canoa').fill('local-e2e');
+  await page.getByPlaceholder('Juan Pérez').fill('Prueba E2E');
+  await page.getByPlaceholder('juan@restaurante.cl').fill('f15@example.test');
+  const crear = page.getByRole('button', { name: 'Crear cliente' });
+  await crear.click();
+  await expect.poll(() => enviados.length).toBe(1);
+  await shot(page, 'F15', '05_superadmin_nuevo_full');
+  await precio.fill('25.500');
+  await crear.click();
+  await expect.poll(() => enviados.length).toBe(2);
+  await page.getByTestId('sa-nuevo-plan-BASICO').click();
+  await expect(precio, 'Basico prellenado').toHaveValue('19900');
+  await crear.click();
+  await expect.poll(() => enviados.length).toBe(3);
+  await shot(page, 'F15', '06_superadmin_nuevo_basico');
+  for (const malo of ['0', '-5', 'abc', '', '29,5']) { await precio.fill(malo); await expect(page.getByText('Escribe un número entero mayor que 0')).toBeVisible(); await crear.click(); }
+  await page.waitForTimeout(500);
+  expect(enviados.map((e) => [e.plan, e.priceCLP])).toEqual([['FULL', 29000], ['FULL', 25500], ['BASICO', 19900]]);
+  await page.getByTestId('sa-nuevo-plan-FULL').click();
+  await expect(precio).toHaveValue('29000');
+});

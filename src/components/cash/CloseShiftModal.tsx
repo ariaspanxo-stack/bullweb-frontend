@@ -16,7 +16,7 @@ import {
   type CuadreItem,
   type CuadreTips,
 } from '../../services/cashRegistersService';
-import { conteoEscrito, isCash, OCULTO_HASTA_CONTAR, sinEfectivo } from './arqueoCiego'; // LOTE-POST-CADENA
+import { conteoEscrito, isCash, OCULTO_HASTA_CONTAR, sinEfectivo, useCierreSinConteo } from './arqueoCiego'; // LOTE-POST-CADENA
 import toast from 'react-hot-toast';
 import { format, formatDistanceStrict } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -86,6 +86,7 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
   const cuadre = pedirConConteo && cuadreContado ? cuadreContado : cuadreBase;
   const oculto = sinEfectivo(cuadre); // HOTFIX-ARQUEO: solo se tapa lo que el servidor no envio
   const sinConteo = closingCash.trim() === '';
+  const pideConteo = !useCierreSinConteo() || oculto; // HOTFIX-ARQUEO: el backend anterior exige el conteo para cerrar
 
   const closingAmount = parseFloat(closingCash);
   const expectedCash  = cuadre?.expectedCash;
@@ -590,7 +591,7 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
             <div>
               <label className="block text-sm font-semibold text-gray-700 mb-2">
                 Efectivo contado en caja
-                {oculto ? <span className="text-red-400 ml-1">*</span> : <span className="text-gray-400 font-normal ml-1">(opcional)</span>}
+                {pideConteo ? <span className="text-red-400 ml-1">*</span> : <span className="text-gray-400 font-normal ml-1">(opcional)</span>}
               </label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 font-medium text-sm">$</span>
@@ -602,12 +603,12 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
                   onChange={e => setClosingCash(e.target.value)}
                   onFocus={e => e.target.select()}
                   placeholder="0"
-                  required={oculto}
+                  required={pideConteo}
                   className="w-full pl-8 pr-4 py-3 border-2 border-gray-200 rounded-2xl text-lg font-bold text-gray-800 focus:outline-none focus:border-orange-400 transition-colors"
                 />
               </div>
               <p className="text-xs text-gray-400 mt-1.5">
-                {oculto ? 'Cuenta el efectivo físico y escríbelo: el monto esperado aparece después' : 'Si no lo escribes, el turno se cierra sin conteo y sin diferencia.'}
+                {oculto ? 'Cuenta el efectivo físico y escríbelo: el monto esperado aparece después' : pideConteo ? 'Escribe el efectivo que cuentas para cerrar el turno.' : 'Si no lo escribes, el turno se cierra sin conteo y sin diferencia.'}
               </p>
             </div>
 
@@ -719,7 +720,7 @@ export function CloseShiftModal({ register, session, onClosed, onCancel }: Close
           <button
             type="submit"
             form="close-shift-form"
-            disabled={loading || closedRef.current || (cuadreLoading && sinConteo) || faltaJustificar || oculto}
+            disabled={loading || closedRef.current || (sinConteo && (cuadreLoading || pideConteo)) || faltaJustificar || oculto}
             className="flex-1 min-h-[44px] py-3 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-2xl transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {loading ? (

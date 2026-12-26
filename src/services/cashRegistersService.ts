@@ -1,5 +1,6 @@
 import api from './api';
 import type { ApiResponse } from '@/types';
+import { localChannelsService } from './localChannelsService';
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -97,6 +98,20 @@ const qs = (params?: Record<string, any>) => {
   return s ? `?${s}` : '';
 };
 
+// HOTFIX-ARQUEO (25-12): el backend anterior no trae el ajuste "Arqueo a ciegas" y tapa el efectivo a quien no tiene el permiso. Sin el ajuste
+// se asume APAGADO: el cuadre se vuelve a pedir completo. Con el backend nuevo decide el servidor y esto no hace nada.
+let ajuste: { en: number; falta: Promise<boolean> } | null = null;
+function sinAjusteDeArqueo(): Promise<boolean> {
+  if (!ajuste || Date.now() - ajuste.en > 5 * 60 * 1000) {
+    ajuste = { en: Date.now(), falta: localChannelsService.getLocal().then((d) => !!d && typeof d.arqueoACiegas !== 'boolean').catch(() => { ajuste = null; return false; }) };
+  }
+  return ajuste.falta;
+}
+async function completo<T extends { data?: any }>(pedir: (countedCash?: number) => Promise<T>, countedCash?: number): Promise<T> {
+  const r = await pedir(countedCash);
+  return countedCash === undefined && r.data?.cashHidden === true && (await sinAjusteDeArqueo()) ? pedir(0) : r;
+}
+
 export const cashRegistersService = {
   // ─── Registers ───────────────────────────────────────────────
   async getRegisters(params?: any) {
@@ -152,7 +167,7 @@ export const cashRegistersService = {
 
   /** Cuadre de la sesión activa — ventas agrupadas por método de pago */
   async getCuadre(registerId: string, countedCash?: number): Promise<CuadreResponse> {
-    const { data } = await api.get<ApiResponse>(`/cash-registers/${registerId}/cuadre${qs({ countedCash })}`);
+    const { data } = await completo((c) => api.get<ApiResponse>(`/cash-registers/${registerId}/cuadre${qs({ countedCash: c })}`), countedCash);
     return data;
   },
 
@@ -226,18 +241,19 @@ export const cashRegistersService = {
   // HOTFIX 271 — imprimir arqueo (cerrado o parcial) en la impresora de caja del tenant
   // LOTE-POST-CADENA: countedCash = conteo ya ingresado; sin el, al Cajero el parcial le sale con el efectivo oculto
   async printArqueo(sessionId: string, countedCash?: number | null): Promise<{ job_id: string; printer: string; partial: boolean }> {
-    const { data } = await api.post<any>(`/cash-registers/sessions/${sessionId}/print-arqueo`, countedCash != null ? { countedCash } : {});
+    const conteo = countedCash ?? ((await sinAjusteDeArqueo()) ? 0 : null); // HOTFIX-ARQUEO: con el backend anterior el parcial sale completo
+    const { data } = await api.post<any>(`/cash-registers/sessions/${sessionId}/print-arqueo`, conteo != null ? { countedCash: conteo } : {});
     // HOTFIX 273: api.post ya desenvuelve { success, data }; antes data.data era undefined (toast sin impresora ni "parcial")
     return (data?.job_id ? data : data?.data) as { job_id: string; printer: string; partial: boolean };
   },
 
   async getSessionCuadre(registerId: string, countedCash?: number) {
-    const { data } = await api.get<ApiResponse>(`/cash-registers/${registerId}/cuadre${qs({ countedCash })}`);
+    const { data } = await completo((c) => api.get<ApiResponse>(`/cash-registers/${registerId}/cuadre${qs({ countedCash: c })}`), countedCash);
     return data;
   },
 
   async getSessionCuadreById(sessionId: string, countedCash?: number) {
-    const { data } = await api.get<ApiResponse>(`/cash-registers/sessions/${sessionId}/cuadre${qs({ countedCash })}`);
+    const { data } = await completo((c) => api.get<ApiResponse>(`/cash-registers/sessions/${sessionId}/cuadre${qs({ countedCash: c })}`), countedCash);
     return data;
   },
 };

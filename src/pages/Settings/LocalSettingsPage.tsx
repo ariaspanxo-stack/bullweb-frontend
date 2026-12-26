@@ -148,6 +148,7 @@ export default function LocalSettingsPage() {
       </div>
 
       {/* HOTFIX-ARQUEO (25-12): ajuste por local, apagado por defecto */}
+      {ciegas !== null && (
       <div className="bg-white border border-gray-200 rounded-xl p-6 flex items-start justify-between gap-4">
         <div>
           <p className="text-sm font-semibold text-gray-900">Arqueo a ciegas</p>
@@ -169,6 +170,7 @@ export default function LocalSettingsPage() {
           <span className={`inline-block h-7 w-7 transform rounded-full bg-white shadow transition-transform ${ciegas ? 'translate-x-8' : 'translate-x-1'}`} />
         </button>
       </div>
+      )}
     </div>
   );
 }

@@ -1,5 +1,14 @@
 // LOTE-POST-CADENA: arqueo a ciegas en las tres pantallas de cierre (POS, Cajas y Ventas > Arqueos). Hasta escribir el conteo no se
 // muestran apertura, ventas en efectivo, propinas en efectivo ni los totales que permiten deducirlas (total de ventas y de propinas).
+import { useQuery } from '@tanstack/react-query';
+import { localChannelsService } from '@/services/localChannelsService';
+
+/** El backend que trae el ajuste "Arqueo a ciegas" tambien acepta el cierre sin conteo; el anterior exige el conteo para cerrar. */
+export function useCierreSinConteo(): boolean {
+  const { data } = useQuery({ queryKey: ['settings', 'local'], queryFn: () => localChannelsService.getLocal(), staleTime: 5 * 60 * 1000 });
+  return typeof data?.arqueoACiegas === 'boolean';
+}
+
 export const OCULTO_HASTA_CONTAR = 'Se muestra al ingresar tu conteo';
 
 export function isCash(methodName: string): boolean {

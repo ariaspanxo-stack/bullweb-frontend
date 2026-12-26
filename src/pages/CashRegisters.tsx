@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom';
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { cashRegistersService } from '@/services/cashRegistersService';
-import { conteoEscrito, isCash, OCULTO, OCULTO_HASTA_CONTAR, sinEfectivo } from '../components/cash/arqueoCiego'; // LOTE-POST-CADENA
+import { conteoEscrito, isCash, OCULTO, OCULTO_HASTA_CONTAR, sinEfectivo, useCierreSinConteo } from '../components/cash/arqueoCiego'; // LOTE-POST-CADENA
 import Button from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useConfirm } from '@/hooks/useConfirm';
@@ -467,6 +467,7 @@ function CloseSessionModal({ register, onClose, onSave, loading }: {
   const closing = Number(closingCash) || 0;
   const sinConteo = closingCash.trim() === '';
   const ciego = faltaEfectivo; // HOTFIX-ARQUEO: solo se tapa lo que el servidor no envio
+  const pideConteo = !useCierreSinConteo() || ciego; // HOTFIX-ARQUEO: el backend anterior exige el conteo para cerrar
   const diff = cuadre && !ciego && !sinConteo ? closing - (cuadre.expectedCash ?? 0) : null;
 
   return (
@@ -535,7 +536,7 @@ function CloseSessionModal({ register, onClose, onSave, loading }: {
 
         <div className="space-y-3">
           <label className="block">
-            <span className="text-sm font-medium text-slate-700">Efectivo final en caja ($){ciego ? '' : ' (opcional)'}</span>
+            <span className="text-sm font-medium text-slate-700">Efectivo final en caja ($){pideConteo ? '' : ' (opcional)'}</span>
             <input
               type="number"
               min="0"
@@ -575,7 +576,7 @@ function CloseSessionModal({ register, onClose, onSave, loading }: {
           </button>
           <Button
             onClick={() => onSave({ closingCash: sinConteo ? undefined : closing, notes: notes || undefined })}
-            disabled={loading || ciego || (cuadreLoading && sinConteo)}
+            disabled={loading || ciego || (sinConteo && (cuadreLoading || pideConteo))}
             className="bg-red-600 hover:bg-red-700"
           >
             {loading ? 'Cerrando...' : 'Cerrar sesión'}

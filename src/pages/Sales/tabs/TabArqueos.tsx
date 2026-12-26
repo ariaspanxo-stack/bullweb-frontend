@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw, Loader2, FileDown, ChevronRight, Check, PlusCircle, Trash2, TrendingUp, TrendingDown, AlertTriangle, Clock, User, Info, Printer } from 'lucide-react';
 import { exportSheet } from '@/utils/exportExcel';
 import { cashRegistersService } from '@/services/cashRegistersService';
-import { conteoEscrito, isCash, OCULTO, OCULTO_HASTA_CONTAR, sinEfectivo } from '../../../components/cash/arqueoCiego'; // LOTE-POST-CADENA
+import { conteoEscrito, isCash, OCULTO, OCULTO_HASTA_CONTAR, sinEfectivo, useCierreSinConteo } from '../../../components/cash/arqueoCiego'; // LOTE-POST-CADENA
 import toast from 'react-hot-toast';
 import { usePermission } from '@/hooks/usePermission';
 import { createPortal } from 'react-dom'; // HOTFIX 299
@@ -194,6 +194,7 @@ export const TabArqueos = () => {
   // HOTFIX-ARQUEO: a ciegas solo si el servidor no envio el efectivo; sin conteo escrito no hay diferencia y el cierre va sin conteo
   const ciego: boolean = isActiveSelected && sinEfectivo(cuadre ?? selectedSession);
   const sinConteo: boolean = isActiveSelected && (userAmounts['Efectivo'] ?? '').trim() === '';
+  const pideConteo: boolean = !useCierreSinConteo() || ciego; // HOTFIX-ARQUEO: el backend anterior exige el conteo para cerrar
   const oculto = <span className="text-xs font-normal text-slate-500 text-right">{OCULTO_HASTA_CONTAR}</span>;
   const closedDifference: number | null =
     selectedSession?.difference != null && !isNaN(Number(selectedSession.difference))
@@ -814,7 +815,7 @@ export const TabArqueos = () => {
                   ].map(({ key, label }) => (
                     <div key={key} className="flex items-center justify-between gap-3">
                       <label className="text-sm text-gray-700 font-medium flex-1">
-                        {label} {ciego ? <span className="text-red-400">*</span> : <span className="text-gray-400 font-normal">(opcional)</span>}
+                        {label} {pideConteo ? <span className="text-red-400">*</span> : <span className="text-gray-400 font-normal">(opcional)</span>}
                       </label>
                       <div className="flex items-center gap-1">
                         <span className="text-gray-400 text-sm">$</span>
@@ -896,7 +897,7 @@ export const TabArqueos = () => {
 
               <div className="px-5 py-4 flex-shrink-0">
                 <button
-                  disabled={closeMutation.isPending || needsJustification || ciego || loadingCuadre}
+                  disabled={closeMutation.isPending || needsJustification || ciego || loadingCuadre || (sinConteo && pideConteo)}
                   onClick={handleConfirmClose}
                   className="w-full min-h-[44px] py-3 disabled:opacity-50 text-white font-bold rounded-lg transition-colors flex items-center justify-center gap-2 bg-orange-500 hover:bg-orange-600"
                 >

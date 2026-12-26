@@ -82,6 +82,8 @@ test('F15 Superadmin: Cambiar plan con precio, desde el proximo cobro, y anular'
     } else if (p.endsWith('/modules')) data = { plan: 'FULL', modules: [] };
     else if (p.endsWith('/config/plans')) data = [];
     else if (p.endsWith('/payments')) data = { payments: [], totalPaid: 0 };
+    else if (p.endsWith('/online-payments')) data = { available: true, enabled: false, feeOnlinePct: 3, feePointPct: 3, source: 'db' };
+    else if (p.endsWith('/cobranza')) { await r.fulfill({ status: 404, json: { success: false, error: 'simulado' } }); return; }
     else if (/alerts/.test(p)) data = { alerts: [], total: 0, critical: 0 };
     await r.fulfill({ json: { success: true, data } });
   });

@@ -28,7 +28,7 @@ test('F32 Superadmin: registrar transferencia desde alertas, lista y ficha', asy
       return;
     }
     let data: any = {};
-    const local = { id: TA, name: 'Local de prueba', slug: 'local-prueba', status: estado, plan: 'FULL', isArchived: false, isTest: true, created_at: '2026-11-01T12:00:00.000Z', trialEndsAt: vence, contact_email: 'f32@example.test', subscriptions: { plan: 'FULL', priceCLP: 29000, status: estado, currentPeriodEnd: vence }, _count: { users: 1 } };
+    const local = { id: TA, name: 'Local de prueba', slug: 'local-prueba', status: estado, plan: 'FULL', isArchived: false, isTest: false, created_at: '2026-11-01T12:00:00.000Z', trialEndsAt: vence, contact_email: 'f32@example.test', subscriptions: { plan: 'FULL', priceCLP: 29000, status: estado, currentPeriodEnd: vence }, _count: { users: 1 } };
     if (p.endsWith('/transfer')) {
       const paidOn = u.searchParams.get('paidOn') || '2027-01-05';
       if (paidOn === '2026-12-20') { await r.fulfill({ status: 400, json: { success: false, code: 'RESULT_EXPIRED', error: 'Con esa fecha de pago el local quedaría vencido' } }); return; }
@@ -40,6 +40,7 @@ test('F32 Superadmin: registrar transferencia desde alertas, lista y ficha', asy
     else if (p.endsWith('/modules')) data = { plan: 'FULL', modules: [] };
     else if (/alerts/.test(p)) data = { alerts: [{ id: 'a1', type: 'TRIAL_EXPIRED', severity: 'critical', title: 'Trial vencido', message: 'Local de prueba', tenantId: TA, tenantName: 'Local de prueba', createdAt: vence }], total: 1, critical: 1 };
     else if (p === '/tenants') data = [local];
+    else if (p.endsWith('/health')) data = [];
     await r.fulfill({ json: { success: true, data } });
   });
 
@@ -114,7 +115,7 @@ test('F32 Superadmin: registrar transferencia desde alertas, lista y ficha', asy
   expect(enviados[enviados.length - 1].confirmDuplicate).toBe(true);
 
   // Alertas del panel principal
-  await page.goto('/superadmin/dashboard');
+  await page.goto('/superadmin');
   await expect(boton.first()).toBeVisible({ timeout: 30000 });
   await expect(page.getByRole('button', { name: 'Cortesía +7' }).first()).toBeVisible();
   await shot(page, 'F32', '05_alertas');

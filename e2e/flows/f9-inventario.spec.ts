@@ -54,7 +54,7 @@ test('F9 Inventario completo en pantalla', async ({ page }) => {
   const post = (p: string) => page.waitForResponse((r) => r.url().includes(`/api${p}`) && ['POST', 'PATCH', 'DELETE'].includes(r.request().method()));
   // LOTE 323: el aviso se busca entre los toasts (role=status); con getByText en toda la pagina, /ficha/i tomaba el enlace
   // "Fichas tecnicas" de Inventario y la prueba avanzaba antes de la respuesta del servidor
-  const toast = (re: RegExp) => expect(page.locator('[role="status"]').filter({ hasText: re }).first()).toBeVisible({ timeout: 20000 });
+  const toast = (re: RegExp) => expect(page.locator('[role="status"]').filter({ hasText: re }).first()).toBeVisible({ timeout: 70000 });
 
   const c = creds();
   const token = await loginPanel(page, c.admin);

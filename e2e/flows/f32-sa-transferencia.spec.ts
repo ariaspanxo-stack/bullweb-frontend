@@ -11,6 +11,7 @@ test('F32 Superadmin: registrar transferencia desde alertas, lista y ficha', asy
   const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
   await page.addInitScript((t) => localStorage.setItem('superadmin_token', t), `${b64({ alg: 'none' })}.${b64({ exp: Math.floor(Date.now() / 1000) + 3600 })}.x`);
 
+  page.on('pageerror', (e) => console.log(`F32 pageerror: ${e.message}`));
   const enviados: any[] = [];
   let respuesta: 'ok' | 'duplicado' | 'red' = 'ok';
   let estado = 'TRIAL';
@@ -38,6 +39,8 @@ test('F32 Superadmin: registrar transferencia desde alertas, lista y ficha', asy
     else if (p.endsWith('/payments')) data = { payments: [], totalPaid: 0 };
     else if (p.endsWith('/plan-change')) data = { name: 'Local de prueba', plan: 'FULL', priceCLP: 29000, applies: 'next', dueAt: vence, scheduled: null };
     else if (p.endsWith('/modules')) data = { plan: 'FULL', modules: [] };
+    else if (p.endsWith('/config/plans')) data = [];
+    else if (p.endsWith('/portfolio-alerts')) data = { ready: true, unread: 0, items: [] };
     else if (/alerts/.test(p)) data = { alerts: [{ id: 'a1', type: 'TRIAL_EXPIRED', severity: 'critical', title: 'Trial vencido', message: 'Local de prueba', tenantId: TA, tenantName: 'Local de prueba', createdAt: vence }], total: 1, critical: 1 };
     else if (p === '/tenants') data = [local];
     else if (p.endsWith('/health')) data = [];

@@ -259,7 +259,8 @@ const superadminService = {
   activateTenant:  (id: string) => saFetch<Tenant>(`/superadmin/tenants/${id}/activate`,  { method: 'PATCH' }),
   archiveTenant:   (id: string) => saFetch<Tenant>(`/superadmin/tenants/${id}/archive`,   { method: 'PATCH' }),
   unarchiveTenant: (id: string) => saFetch<Tenant>(`/superadmin/tenants/${id}/unarchive`, { method: 'PATCH' }),
-  extendTrial:    (id: string, days: number) => saFetch<{ newTrialEndsAt: string }>(`/superadmin/tenants/${id}/extend-trial`, {
+  // SA-TRANSF-B: en un local pagado el servidor extiende el periodo (newPeriodEnd) y no lo pasa a prueba
+  extendTrial:    (id: string, days: number) => saFetch<{ newTrialEndsAt?: string; newPeriodEnd?: string }>(`/superadmin/tenants/${id}/extend-trial`, {
     method: 'PUT',
     body: JSON.stringify({ days }),
   }),

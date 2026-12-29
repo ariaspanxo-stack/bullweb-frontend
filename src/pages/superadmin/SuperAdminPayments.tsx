@@ -5,6 +5,7 @@ import {
 } from 'recharts';
 import { CreditCard, RefreshCw, TrendingUp, AlertTriangle, Plus, Download, FileText, Wallet, CalendarDays, Landmark } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { PriceNotice } from '@/components/superadmin/PriceNotice'; // SA-TRANSF-B
 import superadminService from '@/services/superadmin/superadminService';
 import { StatusBadge } from '@/components/ui/superadmin/statusBadge';
 import { Table, Thead, Tr, Th, Td } from '@/components/ui/superadmin/table';
@@ -514,6 +515,7 @@ export default function SuperAdminPayments() {
 
           {/* Monto */}
           <Input label="Monto CLP *" type="number" value={form.amount} onChange={e => setForm(f => ({...f, amount: e.target.value}))} placeholder="29990" />
+          <PriceNotice amount={form.amount} fichaPrice={modalTenants.find((t: any) => t.id === form.tenantId)?.subscriptions?.priceCLP} />
 
           {/* Estado */}
           <Select label="Estado" value={form.status} onChange={e => setForm(f => ({...f, status: e.target.value}))}>

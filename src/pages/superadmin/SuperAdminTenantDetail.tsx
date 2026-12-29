@@ -20,7 +20,8 @@ import { Input, Select } from '@/components/ui/superadmin/input';
 import { OnlinePaymentsBlock } from './OnlinePaymentsBlock'; // LOTE 324
 import { PlanPriceBlock, TenantModulesBlock } from './PlanModulesBlocks'; // LOTE 325
 import { CobranzaBlock } from './CobranzaBlock'; // TAREA 332
-import { planLabel } from '@/lib/planLabel'; // TAREA 332
+import { isoToClDate, planLabel } from '@/lib/planLabel'; // TAREA 332
+import { PriceNotice } from '@/components/superadmin/PriceNotice'; // SA-TRANSF-B
 import { TransferButton } from '@/components/superadmin/TransferButton'; // LOTE-SA-TRANSFERENCIA
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -130,6 +131,7 @@ function QuickPayModal({ tenantId, tenantName, plan, fichaPrice, onClose }: {
               placeholder={f.placeholder}
             />
           ))}
+          <PriceNotice amount={form.amount} fichaPrice={fichaPrice} />
           <div className="grid grid-cols-2 gap-3">
             <Select label="Estado" value={form.status} onChange={e => setForm(p => ({ ...p, status: e.target.value }))}>
               <option value="PAID">Pagado</option>
@@ -329,9 +331,10 @@ export default function SuperAdminTenantDetail() {
   async function handleExtendTrial() {
     if (!id) return;
     try {
-      await superadminService.extendTrial(id, 7);
+      const r = await superadminService.extendTrial(id, 7);
       queryClient.invalidateQueries({ queryKey: ['superadmin', 'tenant-detail', id] });
-      toast.success('+7 días de trial agregados');
+      queryClient.invalidateQueries({ queryKey: ['superadmin', 'tenant-cobranza', id] }); // SA-TRANSF-B
+      toast.success(r.newPeriodEnd ? `Cortesía +7: activo hasta el ${isoToClDate(r.newPeriodEnd)}` : '+7 días de trial agregados');
     } catch (e: any) { toast.error(e.message); }
   }
 

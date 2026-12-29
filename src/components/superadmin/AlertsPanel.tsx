@@ -5,6 +5,7 @@ import superadminService, { type AlertsResponse } from '@/services/superadmin/su
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/superadmin/button';
 import { SuspendTenantConfirm } from './SuspendTenantConfirm'; // HOTFIX 294
+import { TransferButton } from './TransferButton'; // LOTE-SA-TRANSFERENCIA
 
 // ─── Tipos ───────────────────────────────────────────────────────────────────
 
@@ -103,8 +104,9 @@ function AlertCard({
           {isTrialAlert && alert.tenantId ? (
             <div className="flex flex-wrap gap-1.5 mt-2">
               <Button variant="secondary" size="sm" onClick={doExtend} disabled={busy}>
-                +7 días
+                Cortesía +7
               </Button>
+              <TransferButton tenantId={alert.tenantId} onDone={onRefresh} />
               <Button variant="primary" size="sm" onClick={doActivate} disabled={busy}>
                 Activar plan
               </Button>

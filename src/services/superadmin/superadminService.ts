@@ -47,6 +47,12 @@ export interface PlanImpactSA {
   warnings: string[];
 }
 
+/** LOTE-SA-TRANSFERENCIA: lo que muestra el modal; newDueAt lo calcula el servidor. */
+export interface TransferSA {
+  name: string; planLabel: 'BÁSICO' | 'FULL'; priceCLP: number | null; today: string; minPaidOn: string; paidOn: string;
+  dueAt: string | null; newDueAt: string; courtesyUnknown: boolean; scheduledChange: boolean;
+}
+
 /** LOTE-PLAN-UNICO: cuando corre un cambio de plan y el que este programado. */
 export interface PlanChangeSA {
   plan: 'BASICO' | 'FULL'; priceCLP: number; applies: 'now' | 'next'; dueAt: string | null;
@@ -376,6 +382,10 @@ const superadminService = {
   getTenantCobranza: (id: string) => saFetch<CobranzaSA>(`/superadmin/tenants/${id}/cobranza`),
   giveDays: (id: string, days: number, reason: string) =>
     saFetch<CobranzaSA & { kind: 'trial' | 'periodo'; days: number }>(`/superadmin/tenants/${id}/give-days`, { method: 'POST', body: JSON.stringify({ days, reason }) }),
+  // LOTE-SA-TRANSFERENCIA
+  getTransfer: (id: string, paidOn?: string) => saFetch<TransferSA>(`/superadmin/tenants/${id}/transfer${paidOn ? `?paidOn=${encodeURIComponent(paidOn)}` : ''}`),
+  registerTransfer: (id: string, body: { amount: number; paidOn: string; note?: string; idempotencyKey: string; confirmDuplicate?: boolean }) =>
+    saFetch<{ paymentId: string; dueAt: string; repeated: boolean }>(`/superadmin/tenants/${id}/transfer`, { method: 'POST', body: JSON.stringify(body) }),
   setGraceDays: (id: string, graceDays: number) =>
     saFetch<CobranzaSA>(`/superadmin/tenants/${id}/grace`, { method: 'PATCH', body: JSON.stringify({ graceDays }) }),
 

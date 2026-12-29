@@ -7,6 +7,7 @@ import { CalendarClock } from 'lucide-react';
 import toast from 'react-hot-toast';
 import superadminService from '@/services/superadmin/superadminService';
 import { isoToClDate, ymdToCl } from '@/lib/planLabel';
+import { TransferButton } from '@/components/superadmin/TransferButton'; // LOTE-SA-TRANSFERENCIA
 
 const fmtCLP = (n: number) => `$${Math.round(n).toLocaleString('es-CL')}`;
 const DAYS = [1, 2, 7, 30];
@@ -19,7 +20,7 @@ export function venceTexto(daysToDue: number | null | undefined): string {
   return `hace ${-daysToDue} día${daysToDue < -1 ? 's' : ''}`;
 }
 
-export function CobranzaBlock({ tenantId }: { tenantId: string }) {
+export function CobranzaBlock({ tenantId, transferBlocked }: { tenantId: string; transferBlocked?: boolean }) {
   const qc = useQueryClient();
   const key = ['superadmin', 'tenant-cobranza', tenantId];
   const { data, isLoading } = useQuery({ queryKey: key, queryFn: () => superadminService.getTenantCobranza(tenantId) });
@@ -112,7 +113,7 @@ export function CobranzaBlock({ tenantId }: { tenantId: string }) {
             </div>
             <div>
               <p className="text-xs text-gray-500 mb-1">Dar días</p>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {(data.giveDaysOptions ?? DAYS).map((d) => (
                   <button
                     key={d}
@@ -122,9 +123,10 @@ export function CobranzaBlock({ tenantId }: { tenantId: string }) {
                     onClick={() => { setPending(d); setReason(''); }}
                     className="min-h-[44px] min-w-[56px] px-3 rounded-lg border border-white/15 bg-gray-800 text-sm font-semibold text-white hover:bg-gray-700 disabled:opacity-50"
                   >
-                    +{d}
+                    {d === 7 ? 'Cortesía +7' : `+${d}`}
                   </button>
                 ))}
+                <TransferButton tenantId={tenantId} blocked={transferBlocked} />
               </div>
             </div>
           </div>

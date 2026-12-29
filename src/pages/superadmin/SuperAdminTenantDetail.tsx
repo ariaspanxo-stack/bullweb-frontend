@@ -21,6 +21,7 @@ import { OnlinePaymentsBlock } from './OnlinePaymentsBlock'; // LOTE 324
 import { PlanPriceBlock, TenantModulesBlock } from './PlanModulesBlocks'; // LOTE 325
 import { CobranzaBlock } from './CobranzaBlock'; // TAREA 332
 import { planLabel } from '@/lib/planLabel'; // TAREA 332
+import { TransferButton } from '@/components/superadmin/TransferButton'; // LOTE-SA-TRANSFERENCIA
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -272,6 +273,7 @@ export default function SuperAdminTenantDetail() {
   // NO plan_config: cierra el gap de observabilidad de la auditoría (el KPI MRR
   // usa plan_config; aquí se muestra lo que la sub dice).
   const sub = tenant?.subscriptions;
+  const transferBlocked = !!tenant?.isArchived || tenant?.status === 'CANCELLED'; // LOTE-SA-TRANSFERENCIA
 
   // Cargar módulos premium desde settings del tenant
   useEffect(() => {
@@ -510,8 +512,9 @@ export default function SuperAdminTenantDetail() {
               variant="secondary"
               onClick={handleExtendTrial}
             >
-              <Clock className="w-4 h-4" />+7d Trial
+              <Clock className="w-4 h-4" />Cortesía +7
             </Button>
+            <TransferButton tenantId={id!} blocked={transferBlocked} />
           </div>
         </div>
       </div>
@@ -730,9 +733,10 @@ export default function SuperAdminTenantDetail() {
                 <span className="text-xs text-gray-500 mr-1">Extender:</span>
                 {[7, 14, 30].map(d => (
                   <Button key={d} variant="secondary" size="sm" onClick={() => requestExtend(d)}>
-                    <Plus className="w-3.5 h-3.5" />+{d} días
+                    {d === 7 ? 'Cortesía +7' : <><Plus className="w-3.5 h-3.5" />+{d} días</>}
                   </Button>
                 ))}
+                <TransferButton tenantId={id!} blocked={transferBlocked} />
                 <div className="flex items-center gap-2 ml-2">
                   <input
                     type="number" min={1} max={90}
@@ -905,7 +909,7 @@ export default function SuperAdminTenantDetail() {
       {/* LOTE 325: plan y precio, y modulos por local (reemplaza los modulos premium viejos sin endpoint) */}
       {id && <PlanPriceBlock tenantId={id} planRaw={sub?.plan ?? tenant?.plan} priceCLP={sub?.priceCLP ?? null} />}
       {/* TAREA 332: vencimiento, gracia y Dar dias con motivo */}
-      {id && <CobranzaBlock tenantId={id} />}
+      {id && <CobranzaBlock tenantId={id} transferBlocked={transferBlocked} />}
       {id && <TenantModulesBlock tenantId={id} />}
     </div>
   );

@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/superadmin/button';
 import { PageHeader } from '@/components/ui/superadmin/pageHeader';
 import { EmptyState } from '@/components/ui/superadmin/emptyState';
 import { planLabel } from '@/lib/planLabel'; // TAREA 332
+import { TransferButton } from '@/components/superadmin/TransferButton'; // LOTE-SA-TRANSFERENCIA
 
 /** TAREA 332: precio del local siempre visible (ficha; si no tiene, el del plan), sin importar el estado. */
 function priceOf(t: any, planPrices?: Record<string, number>): number {
@@ -539,9 +540,12 @@ export default function SuperAdminTenants() {
                             </Button>
 
                             {t.status === 'TRIAL' && (
-                              <Button variant="secondary" size="sm" onClick={() => extendMut.mutate({ id: t.id, days: 7 })} disabled={isBusy}>
-                                +7d
-                              </Button>
+                              <>
+                                <Button variant="secondary" size="sm" onClick={() => extendMut.mutate({ id: t.id, days: 7 })} disabled={isBusy}>
+                                  Cortesía +7
+                                </Button>
+                                <TransferButton tenantId={t.id} blocked={!!t.isArchived} />
+                              </>
                             )}
 
                             {t.status === 'SUSPENDED' ? (

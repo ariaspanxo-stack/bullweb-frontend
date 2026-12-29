@@ -492,7 +492,7 @@ export default function SuperAdminTenantDetail() {
           </div>
 
           {/* Acciones rápidas */}
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 md:justify-end md:max-w-[55%]">
             <Button variant="primary" onClick={handleImpersonate}>
               <ExternalLink className="w-4 h-4" />Entrar al POS
             </Button>

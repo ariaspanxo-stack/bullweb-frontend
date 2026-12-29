@@ -34,12 +34,14 @@ test('F32 Superadmin: registrar transferencia desde alertas, lista y ficha', asy
       const paidOn = u.searchParams.get('paidOn') || '2027-01-05';
       if (paidOn === '2026-12-20') { await r.fulfill({ status: 400, json: { success: false, code: 'RESULT_EXPIRED', error: 'Con esa fecha de pago el local quedaría vencido' } }); return; }
       data = { name: 'Local de prueba', planLabel: 'FULL', priceCLP: 29000, today: '2027-01-05', minPaidOn: '2026-12-06', paidOn, dueAt: vence, newDueAt: hasta[paidOn], courtesyUnknown: desconocida, scheduledChange: desconocida };
-    } else if (p.endsWith('/detail')) data = { tenant: local, kpis: {}, chart14: [], recentOrders: [], notes: [] };
+    } else if (p.endsWith('/detail')) data = { tenant: local, kpis: {}, users: [], recentOrders: [], printers: [], notes: [], chart14: [] };
     else if (p.endsWith('/cobranza')) data = { status: estado, plan: 'FULL', planLabel: 'FULL', priceCLP: 29000, graceDays: 3, dueAt: vence, daysToDue: -3, inGrace: true, payUntil: '2027-01-05', blockAt: null, blocked: false };
     else if (p.endsWith('/payments')) data = { payments: [], totalPaid: 0 };
     else if (p.endsWith('/plan-change')) data = { name: 'Local de prueba', plan: 'FULL', priceCLP: 29000, applies: 'next', dueAt: vence, scheduled: null };
     else if (p.endsWith('/modules')) data = { plan: 'FULL', modules: [] };
     else if (p.endsWith('/config/plans')) data = [];
+    else if (p === '/cartera') data = [];
+    else if (p.endsWith('/online-payments')) data = { available: true, enabled: false, feeOnlinePct: 3, feePointPct: 3, source: 'db' };
     else if (p.endsWith('/portfolio-alerts')) data = { ready: true, unread: 0, items: [] };
     else if (/alerts/.test(p)) data = { alerts: [{ id: 'a1', type: 'TRIAL_EXPIRED', severity: 'critical', title: 'Trial vencido', message: 'Local de prueba', tenantId: TA, tenantName: 'Local de prueba', createdAt: vence }], total: 1, critical: 1 };
     else if (p === '/tenants') data = [local];
@@ -121,6 +123,7 @@ test('F32 Superadmin: registrar transferencia desde alertas, lista y ficha', asy
   await page.goto('/superadmin');
   await expect(boton.first()).toBeVisible({ timeout: 30000 });
   await expect(page.getByRole('button', { name: 'Cortesía +7' }).first()).toBeVisible();
+  await boton.first().scrollIntoViewIfNeeded();
   await shot(page, 'F32', '05_alertas');
 
   // Ficha: encabezado, Administracion de periodo y Cobranza; avisos de cortesia sin historial y de cambio de plan
@@ -129,6 +132,7 @@ test('F32 Superadmin: registrar transferencia desde alertas, lista y ficha', asy
   await expect(page.getByTestId('sa-cobranza').getByTestId('sa-transferencia')).toBeVisible({ timeout: 30000 });
   await expect(boton).toHaveCount(3);
   await expect(page.getByRole('button', { name: 'Cortesía +7' })).toHaveCount(3);
+  expect((await page.getByRole('heading', { name: 'Local de prueba', level: 1 }).boundingBox())!.height, 'el nombre cabe en una linea').toBeLessThan(45);
   await shot(page, 'F32', '06_ficha');
   await page.getByTestId('sa-cobranza').scrollIntoViewIfNeeded();
   await shot(page, 'F32', '07_ficha_cobranza');
@@ -140,10 +144,10 @@ test('F32 Superadmin: registrar transferencia desde alertas, lista y ficha', asy
   await expect(confirmar).toBeInViewport();
   await shot(page, 'F32', '08_modal_360');
 
-  // Cancelado: bloqueado
+  // Cancelado: bloqueado (Administracion de periodo ya se ocultaba en ese caso)
   await page.setViewportSize({ width: 1366, height: 800 });
   estado = 'CANCELLED';
   await page.goto(`/superadmin/tenants/${TA}`);
-  await expect(boton).toHaveCount(3, { timeout: 30000 });
-  for (let i = 0; i < 3; i++) await expect(boton.nth(i)).toBeDisabled();
+  await expect(boton).toHaveCount(2, { timeout: 30000 });
+  for (let i = 0; i < 2; i++) await expect(boton.nth(i)).toBeDisabled();
 });

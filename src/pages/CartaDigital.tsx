@@ -659,6 +659,60 @@ function SheetWrap({
   );
 }
 
+// HOTFIX-CARTA-VENTANA: ventana del detalle de producto. Va por portal a document.body (misma cura de #239/#240: dentro del div raíz
+// con transform el fixed se anclaba al documento y se abría lejos de la pantalla), con alto máximo y scroll propio, y el fondo quieto.
+function VentanaProducto({ titulo, onClose, pie, children }: { titulo: string; onClose: () => void; pie: React.ReactNode; children: React.ReactNode }) {
+  const vis = useViewportVisual();
+  const cerrar = useRef(onClose);
+  cerrar.current = onClose;
+  useEffect(() => {
+    const raiz = document.documentElement;
+    const antes = { overflow: raiz.style.overflow, paddingRight: raiz.style.paddingRight };
+    const barra = window.innerWidth - raiz.clientWidth; // en computador la barra de scroll desaparece: se compensa para que la carta no salte
+    raiz.style.overflow = 'hidden';
+    if (barra > 0) raiz.style.paddingRight = `${barra}px`;
+    const alTeclear = (e: KeyboardEvent) => { if (e.key === 'Escape') cerrar.current(); };
+    window.addEventListener('keydown', alTeclear);
+    return () => {
+      raiz.style.overflow = antes.overflow;
+      raiz.style.paddingRight = antes.paddingRight;
+      window.removeEventListener('keydown', alTeclear);
+    };
+  }, []);
+  return createPortal(
+    <div
+      data-testid="carta-ventana-fondo"
+      className="fixed inset-x-0 z-[100] bg-black/60 backdrop-blur-sm flex items-end md:items-center justify-center overscroll-contain"
+      style={{ top: vis.top, height: vis.h }}
+      onClick={onClose}
+    >
+      <div
+        data-bw-sheet
+        data-testid="carta-ventana"
+        role="dialog"
+        aria-modal="true"
+        aria-label={titulo}
+        className="relative bg-white rounded-t-3xl md:rounded-3xl shadow-2xl w-full max-w-lg mx-auto overflow-hidden safe-area-bottom flex flex-col"
+        style={{ maxHeight: Math.round(vis.h * 0.92) }}
+        onClick={e => e.stopPropagation()}
+      >
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">{children}</div>
+        {pie}
+        {/* Botón cerrar flotante: fuera de la zona con scroll, siempre a la vista */}
+        <button
+          type="button"
+          aria-label="Cerrar"
+          onClick={onClose}
+          className="absolute top-4 right-4 bg-black/50 backdrop-blur-sm text-white rounded-full w-11 h-11 flex items-center justify-center hover:bg-black/70 transition-colors"
+        >
+          <X className="w-5 h-5" />
+        </button>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
 function SheetTopBar({
   title,
   onClose,
@@ -749,8 +803,9 @@ function CartaHero({
         /* Hotfix #197/#206 — reveal AUTOMÁTICO por animación CSS (bwRevealSafe): el contenido
            se revela solo, sin depender del IntersectionObserver (pantalla negra móvil #205/#206) */
         @media (prefers-reduced-motion: no-preference) {
-          .bw-reveal { animation: bwRevealSafe 0.45s ease forwards; }
-          .bw-reveal.bw-revealed { opacity: 1; transform: translateY(0); }
+          /* HOTFIX-CARTA-VENTANA: sin forwards y con transform none al terminar; si queda un transform, todo position:fixed de adentro se ancla al documento */
+          .bw-reveal { animation: bwRevealSafe 0.45s ease; }
+          .bw-reveal.bw-revealed { opacity: 1; transform: none; }
           @keyframes bwRevealSafe {
             from { opacity: 0; transform: translateY(10px); }
             to { opacity: 1; transform: none; }
@@ -2442,7 +2497,7 @@ export default function CartaDigital() {
   ) : null;
 
   return (
-    <div className="min-h-screen text-white bw-reveal" style={{ backgroundColor: '#09090b' }}>
+    <div className="min-h-screen text-white bw-reveal isolate" style={{ backgroundColor: '#09090b' }}>
       <RetirarCartaHtml listo={!tenantSlug || horarioRespondido} />
       {/* HOTFIX 272b — pedido QR activo (oculta mientras el sheet del carrito está abierto) */}
       {!showCart && <ActiveQrOrderBar tenantSlug={tenantSlug} />}
@@ -3035,14 +3090,64 @@ export default function CartaDigital() {
         );
         const modsDelta = currentMods.reduce((s, m) => s + m.priceAdjustment, 0);
         return (
-          <div
-            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end md:items-center justify-center"
-            onClick={resetAndClose}
-          >
-            <div
-              className="bg-white rounded-t-3xl md:rounded-3xl shadow-2xl w-full max-w-lg mx-auto overflow-hidden safe-area-bottom"
-              onClick={e => e.stopPropagation()}
-            >
+          <VentanaProducto titulo={titleCaseName(selected.name)} onClose={resetAndClose} pie={(
+              /* ── Barra de acción inferior: fija al pie, fuera del scroll ── */
+              <div className="p-4 md:p-6 border-t border-gray-100">
+                {/* LOTE-UX1-CARTA (#4): el aviso va arriba de la fila, a todo el ancho; ya no aplasta el boton Agregar */}
+                {modsErrorVivo && selected.available !== false && canOrder && (
+                  <p role="alert" data-testid="modal-aviso-obligatorio" className="mb-3 text-red-600 text-sm font-semibold text-center">{modsErrorVivo}</p>
+                )}
+                {selected.available !== false && canOrder ? (
+                  <div className="flex items-center gap-4">
+                    {/* Stepper */}
+                    <div className="flex items-center gap-3 bg-gray-100 rounded-full px-2 py-1">
+                      <button
+                        onClick={() => setModalQty(q => Math.max(1, q - 1))}
+                        className="w-10 h-10 rounded-full bg-white shadow-sm flex items-center justify-center font-bold text-lg hover:bg-gray-50 transition-colors"
+                        style={{ color: themeColor }}
+                      >
+                        <Minus className="w-5 h-5" />
+                      </button>
+                      <span className="font-bold text-gray-900 w-8 text-center text-lg">{modalQty}</span>
+                      <button
+                        onClick={() => setModalQty(q => q + 1)}
+                        className="w-10 h-10 rounded-full shadow-sm flex items-center justify-center text-white font-bold text-lg transition-colors"
+                        style={{ backgroundColor: themeColor }}
+                      >
+                        <Plus className="w-5 h-5" />
+                      </button>
+                    </div>
+                    {/* Botón Agregar — HOTFIX #233 (F3): valida obligatorios y
+                        muestra el precio con el delta de las opciones elegidas
+                        (solo display; el precio de verdad lo fija el servidor) */}
+                    <button
+                      onClick={() => {
+                        const err = validateGroups();
+                        if (err) {
+                          setModsError(err.msg);
+                          document.getElementById(`bw-grupo-${err.groupId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                          return;
+                        }
+                        addToCart(selected, currentMods.length > 0 ? currentMods : undefined, itemNote, modalQty);
+                        resetAndClose();
+                      }}
+                      className="flex-1 min-h-[44px] py-3 rounded-xl text-white font-extrabold text-lg whitespace-nowrap hover:scale-[1.02] transition-all duration-200"
+                      style={{ background: `linear-gradient(135deg, ${themeColor}, ${darkenColor(themeColor, 40)})`, boxShadow: `0 8px 24px ${themeColor}55` }}
+                    >
+                      Agregar {fmtCLP((selected.price + modsDelta) * modalQty)}
+                    </button>
+                  </div>
+                ) : !canOrder ? (
+                  <div
+                    className="w-full flex items-center justify-center gap-2 py-3 rounded-xl font-semibold"
+                    style={{ backgroundColor: 'rgba(239,68,68,0.1)', color: '#f87171', border: '1px solid rgba(239,68,68,0.2)' }}
+                  >
+                    <Clock className="w-4 h-4" />
+                    {isOpen === false ? (nextChange ? `Cerrado · ${nextChange}` : 'Negocio cerrado') : 'No recibe pedidos ahora'}
+                  </div>
+                ) : null}
+              </div>
+          )}>
               {/* ── Cabecera: Imagen o Emoji ── */}
               <div className="relative">
                 {selected.image ? (
@@ -3062,17 +3167,10 @@ export default function CartaDigital() {
                     {selected.emoji ?? '🍽️'}
                   </div>
                 )}
-                {/* Botón cerrar flotante */}
-                <button
-                  onClick={resetAndClose}
-                  className="absolute top-4 right-4 bg-black/30 backdrop-blur-sm text-white rounded-full w-10 h-10 flex items-center justify-center hover:bg-gradient-to-t from-black/80 via-black/40 to-transparent transition-colors"
-                >
-                  <X className="w-5 h-5" />
-                </button>
               </div>
 
               {/* ── Info del producto ── */}
-              <div className="p-6 pb-0">
+              <div className="p-6">
                 <h2 className="text-2xl font-extrabold text-gray-900">
                   {titleCaseName(selected.name)}
                 </h2>
@@ -3167,65 +3265,7 @@ export default function CartaDigital() {
                   </div>
                 )}
               </div>
-
-              {/* ── Barra de acción inferior ── */}
-              <div className="p-6 mt-6 border-t border-gray-100">
-                {/* LOTE-UX1-CARTA (#4): el aviso va arriba de la fila, a todo el ancho; ya no aplasta el boton Agregar */}
-                {modsErrorVivo && selected.available !== false && canOrder && (
-                  <p role="alert" data-testid="modal-aviso-obligatorio" className="mb-3 text-red-600 text-sm font-semibold text-center">{modsErrorVivo}</p>
-                )}
-                {selected.available !== false && canOrder ? (
-                  <div className="flex items-center gap-4">
-                    {/* Stepper */}
-                    <div className="flex items-center gap-3 bg-gray-100 rounded-full px-2 py-1">
-                      <button
-                        onClick={() => setModalQty(q => Math.max(1, q - 1))}
-                        className="w-10 h-10 rounded-full bg-white shadow-sm flex items-center justify-center font-bold text-lg hover:bg-gray-50 transition-colors"
-                        style={{ color: themeColor }}
-                      >
-                        <Minus className="w-5 h-5" />
-                      </button>
-                      <span className="font-bold text-gray-900 w-8 text-center text-lg">{modalQty}</span>
-                      <button
-                        onClick={() => setModalQty(q => q + 1)}
-                        className="w-10 h-10 rounded-full shadow-sm flex items-center justify-center text-white font-bold text-lg transition-colors"
-                        style={{ backgroundColor: themeColor }}
-                      >
-                        <Plus className="w-5 h-5" />
-                      </button>
-                    </div>
-                    {/* Botón Agregar — HOTFIX #233 (F3): valida obligatorios y
-                        muestra el precio con el delta de las opciones elegidas
-                        (solo display; el precio de verdad lo fija el servidor) */}
-                    <button
-                      onClick={() => {
-                        const err = validateGroups();
-                        if (err) {
-                          setModsError(err.msg);
-                          document.getElementById(`bw-grupo-${err.groupId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                          return;
-                        }
-                        addToCart(selected, currentMods.length > 0 ? currentMods : undefined, itemNote, modalQty);
-                        resetAndClose();
-                      }}
-                      className="flex-1 min-h-[44px] py-3 rounded-xl text-white font-extrabold text-lg whitespace-nowrap hover:scale-[1.02] transition-all duration-200"
-                      style={{ background: `linear-gradient(135deg, ${themeColor}, ${darkenColor(themeColor, 40)})`, boxShadow: `0 8px 24px ${themeColor}55` }}
-                    >
-                      Agregar {fmtCLP((selected.price + modsDelta) * modalQty)}
-                    </button>
-                  </div>
-                ) : !canOrder ? (
-                  <div
-                    className="w-full flex items-center justify-center gap-2 py-3 rounded-xl font-semibold"
-                    style={{ backgroundColor: 'rgba(239,68,68,0.1)', color: '#f87171', border: '1px solid rgba(239,68,68,0.2)' }}
-                  >
-                    <Clock className="w-4 h-4" />
-                    {isOpen === false ? (nextChange ? `Cerrado · ${nextChange}` : 'Negocio cerrado') : 'No recibe pedidos ahora'}
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          </div>
+          </VentanaProducto>
         );
       })()}
     </div>

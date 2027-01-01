@@ -1016,6 +1016,9 @@ function CartaFloatingBar({
   );
 }
 
+/** Precio de una unidad con sus opciones pagadas. Solo para mostrar: el total lo calcula el servidor. */
+const precioConOpciones = (i: CartItem) => i.product.price + (i.modifiers ?? []).reduce((s, m) => s + m.priceAdjustment, 0);
+
 function CartSheet({
   cart,
   tableNumber,
@@ -1997,7 +2000,7 @@ function CartSheet({
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-white truncate">{titleCaseName(item.product.name)}</p>
-              <p className="text-xs font-semibold" style={{ color: themeColor }}>{fmtCLP(item.product.price)}</p>
+              <p className="text-xs font-semibold" style={{ color: themeColor }}>{fmtCLP(precioConOpciones(item))}</p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
@@ -2019,7 +2022,7 @@ function CartSheet({
               </button>
             </div>
             <span className="text-sm font-semibold text-white shrink-0 w-16 text-right">
-              {fmtCLP(item.product.price * item.quantity)}
+              {fmtCLP(precioConOpciones(item) * item.quantity)}
             </span>
           </div>
         ))}

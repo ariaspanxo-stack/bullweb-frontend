@@ -5,7 +5,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'reac
 import { ChevronDown, Clock, Facebook, Globe, Instagram, Mail, MapPin, MessageCircle, Phone, Search, X } from 'lucide-react';
 import { FotoCarta, type ImageVariants } from '../FotoCarta';
 import { direccionConCiudad, titleCaseName } from '../../../lib/cartaUi';
-import { Cantidad, ListaCategorias, MiPedido, Miniatura, Precio, SinFoto, TOP_ID, fotosDeCategorias, idSeccion, marcaDe, useCategoriaVisible, type CategoriaCarta, type ItemCarta, type ProductoCarta } from './piezas';
+import { Cantidad, ListaCategorias, MiPedido, Miniatura, Precio, SinFoto, TOP_ID, fotosDeCategorias, idSeccion, marcaDe, useCategoriaVisible, useEsPc, type CategoriaCarta, type ItemCarta, type ProductoCarta } from './piezas';
 import { ESTILO_CLARO } from './estilo';
 
 export type Diseno = 'B';
@@ -42,6 +42,7 @@ export function CartaNueva(p: PropsCartaNueva) {
   const raiz = useRef<HTMLDivElement>(null), barra = useRef<HTMLDivElement>(null);
   const secciones = useMemo(() => [...(p.verTop ? [TOP_ID] : []), ...p.categorias.map((c) => c.id)], [p.verTop, p.categorias]);
   const { activa, ir } = useCategoriaVisible(secciones, barra, raiz);
+  const pc = useEsPc();
   const fotos = useMemo(() => fotosDeCategorias(p.todas, p.top.map((x) => x.id)), [p.todas, p.top]);
   const topConFotos = p.top.length > 0 && p.top.every((x) => !!x.image); // si falta una foto, los más pedidos van en la lista
   const pestanas = [
@@ -102,7 +103,7 @@ export function CartaNueva(p: PropsCartaNueva) {
       <style>{ESTILO_CLARO}</style>
       <Portada {...p} />
 
-      <div className="lg:hidden px-4 pt-3 pb-2 bg-white">{buscador('')}</div>
+      {!pc && <div className="lg:hidden px-4 pt-3 pb-2 bg-white">{buscador('')}</div>}
       <div ref={barra} className="sticky top-0 z-40 bg-white lg:bg-transparent">
         {aviso}
         <ListaCategorias activa={activa} clase="lg:hidden flex gap-1 overflow-x-auto scrollbar-hide px-2 border-b border-stone-200">
@@ -114,7 +115,7 @@ export function CartaNueva(p: PropsCartaNueva) {
       </div>
       <div className={`${ANCHO} px-4 lg:px-6 flex gap-6 pb-10`}>
         <nav aria-label="Categorías" className="hidden lg:flex flex-col w-[216px] shrink-0 self-start sticky mt-6" style={{ top: 'calc(var(--barra, 0px) + 16px)', maxHeight: 'calc(100vh - var(--barra, 0px) - 32px)' }}>
-          {buscador('mb-3 [&_input]:bg-white [&_input]:border-stone-200')}
+          {pc && buscador('mb-3 [&_input]:bg-white [&_input]:border-stone-200')}
           <ListaCategorias activa={activa} clase="flex-1 min-h-0 overflow-y-auto scrollbar-hide flex flex-col gap-1">
             {pestanas.map((t) => {
               const on = activa === t.id;

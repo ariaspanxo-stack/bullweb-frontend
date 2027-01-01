@@ -132,6 +132,17 @@ export function MiPedido({ cart, qty, total, unitario, tema, onDelta, onVer, cla
  * Categoría donde está la persona: la última cuya cabecera pasó bajo la barra. Al tocar una, la marca queda fija hasta que termina el desplazamiento.
  * `barra` es la zona pegada arriba: su alto va a la variable --barra de `raiz` (la usan "Mi pedido" y la lista lateral).
  */
+/** Pantalla de computador (lg). El buscador existe una sola vez en la página: arriba en celular, en la columna en computador. */
+export function useEsPc(): boolean {
+  const [pc, setPc] = useState(() => window.matchMedia('(min-width: 1024px)').matches);
+  useEffect(() => {
+    const m = window.matchMedia('(min-width: 1024px)'); const f = () => setPc(m.matches);
+    f(); m.addEventListener('change', f);
+    return () => m.removeEventListener('change', f);
+  }, []);
+  return pc;
+}
+
 export function useCategoriaVisible(ids: string[], barra: RefObject<HTMLElement | null>, raiz: RefObject<HTMLElement | null>) {
   const clave = ids.join('|');
   const [activa, setActiva] = useState(ids[0] ?? '');

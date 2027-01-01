@@ -9,11 +9,12 @@ test('F33 Superadmin: interruptor de la carta en Google y ciudad al crear un loc
   await esperarCupoGuarda('superadmin');
   const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
   await page.addInitScript((t) => localStorage.setItem('superadmin_token', t), `${b64({ alg: 'none' })}.${b64({ exp: Math.floor(Date.now() / 1000) + 3600 })}.x`);
-  const cambios: any[] = []; const altas: any[] = []; let enabled = false;
+  const cambios: any[] = []; const altas: any[] = []; let enabled = false; const disenos: any[] = [];
   await page.route('**/api/superadmin/**', async (r) => {
     const p = new URL(r.request().url()).pathname.replace('/api/superadmin', ''); const m = r.request().method(); let data: any = {};
     const local = { id: TA, name: 'Local de prueba', slug: 'local-prueba', status: 'ACTIVE', plan: 'FULL', isArchived: false, isTest: false, created_at: '2026-11-01T12:00:00.000Z' };
-    if (p.endsWith('/carta-seo')) { if (m === 'PATCH') { cambios.push(r.request().postDataJSON()); enabled = cambios.at(-1).enabled; } data = { enabled, indexable: true, city: null, url: 'https://app.bullwebchile.com/carta/local-prueba' }; }
+    if (p.endsWith('/carta-diseno')) { if (m === 'PATCH') disenos.push(r.request().postDataJSON()); data = { enabled: disenos.at(-1)?.enabled ?? false, url: 'https://app.bullwebchile.com/carta/local-prueba' }; } // REDISENO-CARTA
+    else if (p.endsWith('/carta-seo')) { if (m === 'PATCH') { cambios.push(r.request().postDataJSON()); enabled = cambios.at(-1).enabled; } data = { enabled, indexable: true, city: null, url: 'https://app.bullwebchile.com/carta/local-prueba' }; }
     else if (p === '/tenants' && m === 'POST') { altas.push(r.request().postDataJSON()); data = { tenant: local, tempPassword: 'X' }; }
     else if (p.endsWith('/detail')) data = { tenant: local, kpis: {}, users: [], recentOrders: [], printers: [], notes: [], chart14: [] };
     else if (p.endsWith('/cobranza')) data = { status: 'ACTIVE', plan: 'FULL', planLabel: 'FULL', priceCLP: 29000, graceDays: 3, dueAt: null, daysToDue: 9, inGrace: false, payUntil: null, blockAt: null, blocked: false };
@@ -37,6 +38,17 @@ test('F33 Superadmin: interruptor de la carta en Google y ciudad al crear un loc
   expect(cambios).toEqual([{ enabled: true }]);
   await sw.scrollIntoViewIfNeeded();
   await shot(page, 'F33', '01_interruptor');
+  // REDISENO-CARTA: diseño nuevo apagado por defecto; se enciende y se apaga desde la ficha
+  const dis = page.getByRole('switch', { name: 'Diseño nuevo de la carta' });
+  await expect(dis).toHaveAttribute('aria-checked', 'false');
+  expect((await dis.boundingBox())!.height, '44 px').toBeGreaterThanOrEqual(44);
+  await dis.click();
+  await expect(dis).toHaveAttribute('aria-checked', 'true');
+  await dis.scrollIntoViewIfNeeded();
+  await shot(page, 'F33', '03_diseno');
+  await dis.click();
+  await expect(dis).toHaveAttribute('aria-checked', 'false');
+  expect(disenos).toEqual([{ enabled: true }, { enabled: false }]);
 
   await page.goto('/superadmin/tenants/new');
   const ciudad = page.getByTestId('sa-nuevo-ciudad');

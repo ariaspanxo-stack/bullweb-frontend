@@ -19,6 +19,7 @@ import { SuspendTenantConfirm } from '@/components/superadmin/SuspendTenantConfi
 import { Input, Select } from '@/components/ui/superadmin/input';
 import { OnlinePaymentsBlock } from './OnlinePaymentsBlock'; // LOTE 324
 import { CartaSeoBlock } from './CartaSeoBlock'; // LOTE 349-B
+import { CartaDisenoBlock } from './CartaDisenoBlock'; // REDISENO-CARTA
 import { PlanPriceBlock, TenantModulesBlock } from './PlanModulesBlocks'; // LOTE 325
 import { CobranzaBlock } from './CobranzaBlock'; // TAREA 332
 import { isoToClDate, planLabel } from '@/lib/planLabel'; // TAREA 332
@@ -911,6 +912,7 @@ export default function SuperAdminTenantDetail() {
       {id && <OnlinePaymentsBlock tenantId={id} />}
       {/* LOTE 349-B: carta visible para Google */}
       {id && <CartaSeoBlock tenantId={id} />}
+      {id && <CartaDisenoBlock tenantId={id} />}
 
       {/* LOTE 325: plan y precio, y modulos por local (reemplaza los modulos premium viejos sin endpoint) */}
       {id && <PlanPriceBlock tenantId={id} planRaw={sub?.plan ?? tenant?.plan} priceCLP={sub?.priceCLP ?? null} />}

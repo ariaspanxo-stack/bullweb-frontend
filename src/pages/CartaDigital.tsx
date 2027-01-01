@@ -9,6 +9,7 @@ import { RetirarCartaHtml } from '../components/carta/RetirarCartaHtml'; // LOTE
 import { AddressAutocomplete, type AddressPlacesConfig } from '../components/delivery/AddressAutocomplete'; // LOTE 333
 import { textoCotizacion } from '../services/deliveryZonesService'; // LOTE 333 (solo el texto; la carta no usa el cliente api del panel)
 import { FotoCarta, type ImageVariants } from '../components/carta/FotoCarta'; // LOTE-UX1-IMG
+import { CartaNueva, useTituloLocal, type Diseno } from '../components/carta/nueva/CartaNueva'; // REDISENO-CARTA
 import { ShoppingBag, Search, ChevronLeft, ChevronRight, ChevronDown, Clock, ShoppingCart, Plus, Minus, Trash2, X, CheckCircle, MapPin, Phone, Mail, Instagram, Facebook, Globe, MessageCircle } from 'lucide-react';
 
 const fmtCLP = (n: number) => `$${Math.round(n).toLocaleString('es-CL', { maximumFractionDigits: 0 })}`;
@@ -63,6 +64,7 @@ interface Category {
 }
 interface CartaSettings {
   couponsEnabled?:  boolean; // LOTE 308b (CUP-9)
+  diseno?:          Diseno;  // REDISENO-CARTA: solo viene si el local lo tiene encendido
   restaurantName:   string;
   logo:             string | null;
   bannerUrl:        string | null;
@@ -316,6 +318,12 @@ function SkeletonTabs() {
 
 // HOTFIX 308 — pestaña y ancla de la fila "Los más pedidos"
 const TOP_TAB_ID = '__top__';
+
+// REDISENO-CARTA: el servidor lo escribe en el HTML para que el esqueleto de carga ya salga con el diseño del local
+const disenoDelHtml = (): Diseno | null => {
+  const v = document.querySelector<HTMLMetaElement>('meta[name="carta-diseno"]')?.content;
+  return v === 'B' ? v : null;
+};
 
 // LOTE-UX1-IMG — ancho en pantalla de la foto de la tarjeta (para sizes), según la grilla real:
 // columna izquierda 100 % hasta lg, 65 % en lg y 70 % en xl; 1 columna, 2 desde sm y 3 desde xl; p-4 / md:p-6.
@@ -1984,7 +1992,7 @@ function CartSheet({
             <div className="w-10 h-10 rounded-lg bg-gray-800 shrink-0 flex items-center justify-center overflow-hidden">
               {item.product.image
                 ? <FotoCarta src={item.product.image} variants={item.product.imageVariants} sizes="40px" alt="" width={40} height={40} className="w-full h-full object-cover" />
-                : <span className="text-xl">{item.product.emoji ?? '🍽️'}</span>
+                : document.documentElement.dataset.cartaDiseno ? <ShoppingBag className="w-4 h-4" style={{ color: themeColor }} aria-hidden="true" /> : <span className="text-xl">{item.product.emoji ?? '🍽️'}</span>
               }
             </div>
             <div className="flex-1 min-w-0">
@@ -2412,6 +2420,24 @@ export default function CartaDigital() {
     return [...new Set(all)] as string[];
   }, [categories]);
 
+  // REDISENO-CARTA: interruptor por local. Sin valor, la carta de siempre
+  const diseno: Diseno | null = cartaSettings ? cartaSettings.diseno ?? null : disenoDelHtml();
+  const nombreLocal = cartaSettings ? stripTechSuffix(cartaSettings.restaurantName) || cartaSettings.restaurantName : null;
+  useTituloLocal(!!diseno, nombreLocal, diseno, themeColor);
+
+  if (loading && diseno) {
+    return (
+      <div className="min-h-screen bg-white animate-pulse" aria-busy="true">
+        <div className="h-[172px] md:h-[158px] bg-stone-200" />
+        <div className="mx-auto max-w-[1320px] px-4 lg:px-6 py-5 space-y-5">
+          <div className="h-8 w-56 rounded-lg bg-stone-200" />
+          <div className="h-11 rounded-full bg-stone-100" />
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">{Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-52 rounded-2xl bg-stone-100" />)}</div>
+        </div>
+      </div>
+    );
+  }
+
   if (loading) {
     return (
       <div className="min-h-screen text-white" style={{ backgroundColor: '#09090b' }}>
@@ -2497,10 +2523,46 @@ export default function CartaDigital() {
   ) : null;
 
   return (
-    <div className="min-h-screen text-white bw-reveal isolate" style={{ backgroundColor: '#09090b' }}>
+    <div className={diseno ? 'min-h-screen isolate' : 'min-h-screen text-white bw-reveal isolate'} style={{ backgroundColor: diseno ? '#ffffff' : '#09090b' }}>
       <RetirarCartaHtml listo={!tenantSlug || horarioRespondido} />
       {/* HOTFIX 272b — pedido QR activo (oculta mientras el sheet del carrito está abierto) */}
       {!showCart && <ActiveQrOrderBar tenantSlug={tenantSlug} />}
+
+      {/* REDISENO-CARTA: misma lógica y mismos datos; cambia solo lo que se dibuja */}
+      {diseno ? (
+        <CartaNueva
+          diseno={diseno}
+          nombre={nombreLocal ?? 'Carta Digital'}
+          ajustes={cartaSettings}
+          tema={themeColor}
+          isOpen={isOpen}
+          horarioHoy={todayHoursLabel}
+          semana={weeklyHours}
+          aviso={closedNotice}
+          mesa={mesaNumber}
+          categorias={filtered}
+          todas={orderedCategories}
+          top={topProducts}
+          verTop={showTopRow}
+          prioritarias={fotosPrioritarias}
+          busqueda={search}
+          onBuscar={setSearch}
+          etiquetas={TAG_CONFIG}
+          tags={availableTags}
+          tag={activeTag}
+          onTag={setActiveTag}
+          cart={cart}
+          cantidades={cartQtyMap}
+          qty={totalCartQty}
+          total={totalCartAmt}
+          unitario={cartUnitPrice as (i: { product: { price: number } }) => number}
+          puede={canOrder && isOpen !== false}
+          onAdd={p => (needsSelector(p as Product) ? setSelected(p as Product) : addToCart(p as Product))}
+          onDelta={updateCartItem}
+          onAbrir={p => setSelected(p as Product)}
+          onVerPedido={() => setShowCart(true)}
+        />
+      ) : (<>
 
       {/* ── Header con Banner integrado (Hotfix #197: nombre con sufijo técnico limpio — fix de raíz → #199) ──────────── */}
       <CartaHero
@@ -2993,6 +3055,7 @@ export default function CartaDigital() {
         </a>
       </div>
     </footer>
+      </>)}
 
     {/* HOTFIX 308: se quitó el botón flotante viejo (CartaFloatingCart): quedaba anclado al final del
         documento por el transform de .bw-reveal y duplicaba la barra de abajo */}
@@ -3103,7 +3166,7 @@ export default function CartaDigital() {
                     <div className="flex items-center gap-3 bg-gray-100 rounded-full px-2 py-1">
                       <button
                         onClick={() => setModalQty(q => Math.max(1, q - 1))}
-                        className="w-10 h-10 rounded-full bg-white shadow-sm flex items-center justify-center font-bold text-lg hover:bg-gray-50 transition-colors"
+                        className={`${diseno ? 'w-11 h-11' : 'w-10 h-10'} rounded-full bg-white shadow-sm flex items-center justify-center font-bold text-lg hover:bg-gray-50 transition-colors`}
                         style={{ color: themeColor }}
                       >
                         <Minus className="w-5 h-5" />
@@ -3111,7 +3174,7 @@ export default function CartaDigital() {
                       <span className="font-bold text-gray-900 w-8 text-center text-lg">{modalQty}</span>
                       <button
                         onClick={() => setModalQty(q => q + 1)}
-                        className="w-10 h-10 rounded-full shadow-sm flex items-center justify-center text-white font-bold text-lg transition-colors"
+                        className={`${diseno ? 'w-11 h-11' : 'w-10 h-10'} rounded-full shadow-sm flex items-center justify-center text-white font-bold text-lg transition-colors`}
                         style={{ backgroundColor: themeColor }}
                       >
                         <Plus className="w-5 h-5" />
@@ -3162,6 +3225,8 @@ export default function CartaDigital() {
                     className="w-full h-64 object-cover rounded-b-2xl"
                     onFail={el => { el.style.display = 'none'; }}
                   />
+                ) : diseno ? (
+                  <div className="h-14" aria-hidden="true" />
                 ) : (
                   <div className="w-full h-64 bg-gray-50 flex items-center justify-center text-8xl rounded-b-2xl">
                     {selected.emoji ?? '🍽️'}
@@ -3225,7 +3290,7 @@ export default function CartaDigital() {
                                   type="button"
                                   disabled={!isSel && atMax}
                                   onClick={() => toggleModOption(g, o)}
-                                  className={`flex items-center justify-between w-full px-3 py-2.5 rounded-xl border text-sm font-medium transition-colors ${
+                                  className={`flex items-center justify-between w-full px-3 py-2.5 ${diseno ? 'min-h-[44px] ' : ''}rounded-xl border text-sm font-medium transition-colors ${
                                     isSel
                                       ? 'border-transparent text-white'
                                       : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300 disabled:opacity-40 disabled:cursor-not-allowed'

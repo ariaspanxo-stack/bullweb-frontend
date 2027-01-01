@@ -46,7 +46,7 @@ export async function applyBranding(): Promise<void> {
     }
 
     // Título de la pestaña
-    if (settings.app_name) {
+    if (settings.app_name && document.documentElement.dataset.cartaDiseno === undefined) { // REDISENO-CARTA: la carta lleva el nombre del local
       document.title = settings.app_name + ' | POS';
     }
   } catch {

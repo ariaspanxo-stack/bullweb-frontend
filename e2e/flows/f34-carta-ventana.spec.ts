@@ -40,7 +40,7 @@ const medir = (p: Page) => p.evaluate(() => {
   const v = document.querySelector('[data-testid="carta-ventana"]') as HTMLElement; const r = v.getBoundingClientRect();
   const libre = (e: Element) => { const q = e.getBoundingClientRect(); const t = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return q.top >= 0 && q.bottom <= innerHeight && !!t && e.contains(t); };
   const equis = v.querySelector('[aria-label="Cerrar"]')!; const agregar = [...v.querySelectorAll('button')].find((b) => /^Agregar/.test(b.textContent ?? ''));
-  return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), vw: innerWidth, vh: innerHeight, equis: libre(equis), agregar: agregar ? libre(agregar) : null, enBody: v.parentElement!.parentElement === document.body, transformRaiz: getComputedStyle(document.querySelector('.bw-reveal')!).transform };
+  return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), vw: innerWidth, vh: innerHeight, equis: libre(equis), agregar: agregar ? libre(agregar) : null, enBody: v.parentElement!.parentElement === document.body, transformRaiz: getComputedStyle(document.querySelector('.bw-reveal, [data-testid^="carta-diseno-"]')!).transform };
 });
 
 async function revisar(p: Page, caso: string) {
@@ -69,14 +69,14 @@ for (const [w, h] of [[390, 844], [1536, 730]] as const) {
       for (let k = 0; k < 40 && !foto; k++) { await p.evaluate((t) => window.scrollTo({ top: t, behavior: 'instant' as ScrollBehavior }), y); await p.waitForTimeout(120); foto = await fotoALaVista(p); if (!foto) y += parte === 1 ? -80 : 80; }
       expect(foto, `hay una foto a la vista al ${lugar}`).toBeTruthy();
       for (const cierre of [cierres[i], ...cierres.filter((c) => c !== cierres[i])]) {
-        const antes = await scrollY(p); const ancho = await p.evaluate(() => document.querySelector('.bw-reveal')!.getBoundingClientRect().width);
+        const antes = await scrollY(p); const ancho = await p.evaluate(() => document.querySelector('.bw-reveal, [data-testid^="carta-diseno-"]')!.getBoundingClientRect().width);
         if (w < 500) await p.touchscreen.tap(foto!.x, foto!.y); else await p.mouse.click(foto!.x, foto!.y);
         await revisar(p, `${w} ${lugar} ${cierre}`);
         if (cierre === cierres[i]) await shot(p, F, `${w}_${lugar}`);
         // el fondo no se mueve ni salta
         await p.mouse.move(w / 2, 10); await p.mouse.wheel(0, 700); await p.mouse.move(w / 2, h / 2); await p.mouse.wheel(0, 900); await p.keyboard.press('PageDown'); await p.waitForTimeout(250);
         expect(await scrollY(p), `${w} ${lugar}: fondo quieto`).toBe(antes);
-        expect(await p.evaluate(() => document.querySelector('.bw-reveal')!.getBoundingClientRect().width), 'la carta no salta de ancho').toBe(ancho);
+        expect(await p.evaluate(() => document.querySelector('.bw-reveal, [data-testid^="carta-diseno-"]')!.getBoundingClientRect().width), 'la carta no salta de ancho').toBe(ancho);
         if (cierre === 'X') await p.getByTestId('carta-ventana').getByRole('button', { name: 'Cerrar' }).click();
         else if (cierre === 'afuera') await p.mouse.click(w / 2, 12);
         else await p.keyboard.press('Escape');

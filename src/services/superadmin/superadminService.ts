@@ -69,6 +69,8 @@ export interface OnlinePaymentsCfg {
 }
 
 // LOTE 349-B
+export interface CartaDisenoCfg { enabled: boolean; url: string | null } // REDISENO-CARTA
+
 export interface CartaSeoCfg {
   enabled:   boolean;
   indexable: boolean;
@@ -371,6 +373,11 @@ const superadminService = {
   getCartaSeo:    (id: string) => saFetch<CartaSeoCfg>(`/superadmin/tenants/${id}/carta-seo`),
   updateCartaSeo: (id: string, enabled: boolean) =>
     saFetch<CartaSeoCfg>(`/superadmin/tenants/${id}/carta-seo`, { method: 'PATCH', body: JSON.stringify({ enabled }) }),
+
+  // REDISENO-CARTA: diseño nuevo de la carta por local
+  getCartaDiseno:    (id: string) => saFetch<CartaDisenoCfg>(`/superadmin/tenants/${id}/carta-diseno`),
+  updateCartaDiseno: (id: string, enabled: boolean) =>
+    saFetch<CartaDisenoCfg>(`/superadmin/tenants/${id}/carta-diseno`, { method: 'PATCH', body: JSON.stringify({ enabled }) }),
 
   // Notas internas
   getTenantNotes:    (id: string)                   => saFetch<any[]>(`/superadmin/tenants/${id}/notes`),

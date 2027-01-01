@@ -144,13 +144,13 @@ function Banner({ p, clase }: { p: PropsCartaNueva; clase: string }) {
 }
 const Fondo = ({ tema }: { tema: string }) => <div className="absolute inset-0" aria-hidden="true" style={{ background: `repeating-radial-gradient(circle at 88% 130%, ${tema} 0 34px, ${tema}e6 34px 68px)` }} />;
 const Estado = ({ abierto, claro }: { abierto: boolean | null; claro?: boolean }) => abierto === null ? null : (
-  <span className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[13px] font-bold ${claro ? 'bg-white' : abierto ? 'bg-stone-100' : 'bg-red-50'} ${abierto ? 'text-stone-900' : 'text-red-800'}`}>
+  <span className={`inline-flex items-center gap-1.5 h-7 px-2.5 max-[379px]:px-2 rounded-full text-[13px] max-[379px]:text-xs font-bold ${claro ? 'bg-white' : abierto ? 'bg-stone-100' : 'bg-red-50'} ${abierto ? 'text-stone-900' : 'text-red-800'}`}>
     <span className={`w-2 h-2 rounded-full ${abierto ? 'bg-green-600' : 'bg-red-600'}`} />{abierto ? 'Abierto' : 'Cerrado'}
   </span>
 );
 const wa = (f: string) => `https://wa.me/${f.replace(/\D/g, '')}`;
 const WhatsApp = ({ fono }: { fono: string }) => (
-  <a href={wa(fono)} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" className="shrink-0 min-w-[44px] h-11 px-2.5 sm:px-4 rounded-full bg-white border border-[#128C7E] text-[#0b6b60] font-bold text-[13px] sm:text-sm inline-flex items-center justify-center gap-1.5"><MessageCircle className="w-5 h-5" /><span>WhatsApp</span></a>
+  <a href={wa(fono)} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" className="shrink-0 min-w-[44px] h-11 px-2.5 max-[379px]:px-2 sm:px-4 rounded-full bg-white border border-[#128C7E] text-[#0b6b60] font-bold text-[13px] max-[379px]:text-xs sm:text-sm inline-flex items-center justify-center gap-1.5"><MessageCircle className="w-5 h-5" /><span>WhatsApp</span></a>
 );
 /** Horario de la semana y contacto, bajo la portada. */
 const Detalle = ({ p }: { p: PropsCartaNueva }) => (
@@ -166,7 +166,7 @@ const Detalle = ({ p }: { p: PropsCartaNueva }) => (
 );
 
 const BotonHorario = ({ p, ver, onVer, claro }: { p: PropsCartaNueva; ver: boolean; onVer: () => void; claro?: boolean }) => (
-  <button type="button" onClick={onVer} aria-expanded={ver} className={`h-11 inline-flex items-center gap-1.5 sm:gap-2 text-[13px] sm:text-sm font-semibold whitespace-nowrap ${claro ? 'text-white' : 'text-stone-800'}`}>
+  <button type="button" onClick={onVer} aria-expanded={ver} className={`h-11 inline-flex items-center gap-1.5 max-[379px]:gap-1 sm:gap-2 text-[13px] max-[379px]:text-xs sm:text-sm font-semibold whitespace-nowrap ${claro ? 'text-white' : 'text-stone-800'}`}>
     <Estado abierto={p.isOpen} claro={claro} /><Clock className="w-4 h-4 hidden sm:block" /><span>{p.horarioHoy}</span><ChevronDown className={`w-4 h-4 transition-transform ${ver ? 'rotate-180' : ''}`} />
   </button>
 );

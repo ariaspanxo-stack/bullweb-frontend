@@ -6,7 +6,7 @@ import { ChevronDown, Clock, Facebook, Globe, Instagram, Mail, MapPin, MessageCi
 import { FotoCarta, type ImageVariants } from '../FotoCarta';
 import { direccionConCiudad, titleCaseName } from '../../../lib/cartaUi';
 import { Cantidad, ListaCategorias, MiPedido, Miniatura, Precio, SinFoto, TOP_ID, fotosDeCategorias, idSeccion, marcaDe, useCategoriaVisible, useEsPc, type CategoriaCarta, type ItemCarta, type ProductoCarta } from './piezas';
-import { ESTILO_CLARO } from './estilo';
+import { ESTILO_AVISO, ESTILO_CLARO } from './estilo';
 
 export type Diseno = 'B';
 interface Ajustes {
@@ -18,7 +18,7 @@ export interface PropsCartaNueva {
   categorias: CategoriaCarta[]; todas: CategoriaCarta[]; top: ProductoCarta[]; verTop: boolean; prioritarias: Set<string>;
   busqueda: string; onBuscar: (v: string) => void; etiquetas: Record<string, { label: string; emoji: string; bg: string; text: string }>; tags: string[]; tag: string | null; onTag: (t: string | null) => void;
   cart: ItemCarta[]; cantidades: Record<string, number>; qty: number; total: number; unitario: (i: ItemCarta) => number; puede: boolean;
-  onAdd: (p: ProductoCarta) => void; onDelta: (id: string, d: number) => void; onAbrir: (p: ProductoCarta) => void; onVerPedido: () => void;
+  onAdd: (p: ProductoCarta) => void; onDelta: (id: string, d: number) => void; onAbrir: (p: ProductoCarta) => void; onVerPedido: () => void; pedidoAbierto: boolean;
 }
 
 const ANCHO = 'mx-auto w-full max-w-[1320px]';
@@ -100,31 +100,31 @@ export function CartaNueva(p: PropsCartaNueva) {
 
   return (
     <div ref={raiz} data-testid={`carta-diseno-${p.diseno}`} className={`min-h-screen text-stone-900 bg-white md:bg-[#f6f5f2] ${p.qty > 0 ? 'pb-24 lg:pb-0' : ''}`}>
-      <style>{ESTILO_CLARO}</style>
+      <style>{ESTILO_AVISO}</style>{p.pedidoAbierto && <style>{ESTILO_CLARO}</style>}
       <Portada {...p} />
 
       {!pc && <div className="lg:hidden px-4 pt-3 pb-2 bg-white">{buscador('')}</div>}
       <div ref={barra} className="sticky top-0 z-40 bg-white lg:bg-transparent">
         {aviso}
-        <ListaCategorias activa={activa} clase="lg:hidden flex gap-1 overflow-x-auto scrollbar-hide px-2 border-b border-stone-200">
-          {pestanas.map((t) => {
+        {!pc && <ListaCategorias activa={activa} clase="lg:hidden flex gap-1 overflow-x-auto scrollbar-hide px-2 border-b border-stone-200">
+          {pestanas.map((t, i) => {
             const on = activa === t.id;
-            return <button key={t.id} type="button" aria-current={on} onClick={() => ir(t.id)} className={`shrink-0 h-12 px-3 flex items-center gap-2 whitespace-nowrap text-sm border-b-[3px] ${on ? 'font-bold' : 'font-medium text-stone-600 border-transparent'}`} style={on ? { color: p.tema, borderColor: p.tema } : undefined}><Miniatura foto={t.foto} clase="w-7 h-7 rounded-md" />{t.nombre}</button>;
+            return <button key={t.id} type="button" aria-current={on} onClick={() => ir(t.id)} className={`shrink-0 h-12 px-3 flex items-center gap-2 whitespace-nowrap text-sm border-b-[3px] ${on ? 'font-bold' : 'font-medium text-stone-600 border-transparent'}`} style={on ? { color: p.tema, borderColor: p.tema } : undefined}><Miniatura foto={t.foto} clase="w-7 h-7 rounded-md" directa={i < 3} />{t.nombre}</button>;
           })}
-        </ListaCategorias>
+        </ListaCategorias>}
       </div>
       <div className={`${ANCHO} px-4 lg:px-6 flex gap-6 pb-10`}>
-        <nav aria-label="Categorías" className="hidden lg:flex flex-col w-[216px] shrink-0 self-start sticky mt-6" style={{ top: 'calc(var(--barra, 0px) + 16px)', maxHeight: 'calc(100vh - var(--barra, 0px) - 32px)' }}>
-          {pc && buscador('mb-3 [&_input]:bg-white [&_input]:border-stone-200')}
+        {pc && <nav aria-label="Categorías" className="hidden lg:flex flex-col w-[216px] shrink-0 self-start sticky mt-6" style={{ top: 'calc(var(--barra, 0px) + 16px)', maxHeight: 'calc(100vh - var(--barra, 0px) - 32px)' }}>
+          {buscador('mb-3 [&_input]:bg-white [&_input]:border-stone-200')}
           <ListaCategorias activa={activa} clase="flex-1 min-h-0 overflow-y-auto scrollbar-hide flex flex-col gap-1">
-            {pestanas.map((t) => {
+            {pestanas.map((t, i) => {
               const on = activa === t.id;
-              return <button key={t.id} type="button" aria-current={on} onClick={() => ir(t.id)} className={`shrink-0 w-full min-h-[52px] px-2 py-1.5 rounded-xl flex items-center gap-3 text-left text-sm leading-tight ${on ? 'font-bold bg-white shadow-sm' : 'font-medium text-stone-700 hover:bg-white/70'}`} style={on ? { color: p.tema, boxShadow: `inset 3px 0 0 ${p.tema}, 0 1px 3px rgba(0,0,0,0.08)` } : undefined}><Miniatura foto={t.foto} clase="w-10 h-10 rounded-lg" /><span className="line-clamp-2">{t.nombre}</span></button>;
+              return <button key={t.id} type="button" aria-current={on} onClick={() => ir(t.id)} className={`shrink-0 w-full min-h-[52px] px-2 py-1.5 rounded-xl flex items-center gap-3 text-left text-sm leading-tight ${on ? 'font-bold bg-white shadow-sm' : 'font-medium text-stone-700 hover:bg-white/70'}`} style={on ? { color: p.tema, boxShadow: `inset 3px 0 0 ${p.tema}, 0 1px 3px rgba(0,0,0,0.08)` } : undefined}><Miniatura foto={t.foto} clase="w-10 h-10 rounded-lg" directa={i < 8} /><span className="line-clamp-2">{t.nombre}</span></button>;
             })}
           </ListaCategorias>
-        </nav>
+        </nav>}
         {lista}
-        {pedido}
+        {pc && pedido}
       </div>
       <Pie ajustes={p.ajustes} />
     </div>

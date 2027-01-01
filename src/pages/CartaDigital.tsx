@@ -2564,6 +2564,7 @@ export default function CartaDigital() {
           onDelta={updateCartItem}
           onAbrir={p => setSelected(p as Product)}
           onVerPedido={() => setShowCart(true)}
+          pedidoAbierto={showCart}
         />
       ) : (<>
 

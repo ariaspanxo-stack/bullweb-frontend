@@ -27,6 +27,9 @@ ${S} button{min-height:44px;min-width:44px}
 ${S} button:has(>svg:only-child){display:flex;align-items:center;justify-content:center}
 ${S} .overflow-y-auto .font-semibold,${S} .overflow-y-auto p.font-medium{font-weight:700}
 ${S} p.truncate{white-space:normal;overflow:visible}
+`;
+/** Aviso "tienes un pedido en curso": siempre puesto (pocas reglas). ESTILO_CLARO solo se pone con el pedido abierto: sus selectores pesan al dibujar la carta. */
+export const ESTILO_AVISO = `
 html[data-carta-diseno] .text-orange-50,html[data-carta-diseno] .text-orange-100,html[data-carta-diseno] .text-orange-200{color:#7c2d12}
 html[data-carta-diseno] .z-\\[55\\]>div{background-color:#fff7ed!important}
 `;

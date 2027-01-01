@@ -38,13 +38,19 @@ export function fotosDeCategorias(cats: CategoriaCarta[], topIds: string[]): Map
   return r;
 }
 
-/** Foto chica de la categoría. Sin foto no dibuja nada: queda solo el nombre. */
-export function Miniatura({ foto, clase }: { foto?: { image: string; variants?: ImageVariants }; clase: string }) {
-  const [falla, setFalla] = useState(false);
+/** Foto chica de la categoría: se pide recién cuando su pestaña está a la vista. Sin foto no dibuja nada: queda solo el nombre. */
+export function Miniatura({ foto, clase, directa }: { foto?: { image: string; variants?: ImageVariants }; clase: string; directa: boolean }) {
+  const [falla, setFalla] = useState(false); const [vista, setVista] = useState(directa); const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (vista || !ref.current) return;
+    const io = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) setVista(true); }, { rootMargin: '0px 60px' });
+    io.observe(ref.current);
+    return () => io.disconnect();
+  }, [vista, foto]);
   if (!foto || falla) return null;
   return (
-    <span className={`${clase} overflow-hidden flex items-center justify-center shrink-0 bg-white`} aria-hidden="true">
-      <FotoCarta src={foto.image} variants={foto.variants} sizes="44px" alt="" width={44} height={44} className="w-full h-full object-cover" onFail={() => setFalla(true)} />
+    <span ref={ref} className={`${clase} overflow-hidden flex items-center justify-center shrink-0 bg-stone-100`} aria-hidden="true">
+      {vista && <FotoCarta src={foto.image} variants={foto.variants} sizes="44px" alt="" width={44} height={44} className="w-full h-full object-cover" onFail={() => setFalla(true)} />}
     </span>
   );
 }
@@ -161,7 +167,7 @@ export function useCategoriaVisible(ids: string[], barra: RefObject<HTMLElement 
     };
     const pedir = () => { if (!raf) raf = requestAnimationFrame(medir); };
     const fin = () => { fijaHasta.current = 0; };
-    medir();
+    pedir();
     window.addEventListener('scroll', pedir, { passive: true }); window.addEventListener('resize', pedir); window.addEventListener('scrollend', fin);
     const ro = barra.current ? new ResizeObserver(pedir) : null; if (barra.current) ro!.observe(barra.current);
     return () => { if (raf) cancelAnimationFrame(raf); window.removeEventListener('scroll', pedir); window.removeEventListener('resize', pedir); window.removeEventListener('scrollend', fin); ro?.disconnect(); };
@@ -177,8 +183,10 @@ export function useCategoriaVisible(ids: string[], barra: RefObject<HTMLElement 
 
 /** Lista de categorías que se desplaza sola para dejar la activa a la vista (horizontal o vertical). No mueve la página. */
 export function ListaCategorias({ activa, clase, children }: { activa: string; clase: string; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLDivElement>(null), primera = useRef(activa);
   useEffect(() => {
+    if (primera.current === activa) return; // al abrir, la primera ya está a la vista
+    primera.current = '';
     const c = ref.current; const b = c?.querySelector<HTMLElement>('[aria-current="true"]'); if (!c || !b) return;
     const rc = c.getBoundingClientRect(), rb = b.getBoundingClientRect();
     c.scrollTo({ left: c.scrollLeft + rb.left - rc.left - (rc.width - rb.width) / 2, top: c.scrollTop + rb.top - rc.top - (rc.height - rb.height) / 2, behavior: 'smooth' });

@@ -23,6 +23,7 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
+    document.getElementById('carta-html')?.remove(); // LOTE 349-B: que se vea el aviso de error
     Sentry.captureException(error, {
       extra: { componentStack: errorInfo.componentStack },
     });

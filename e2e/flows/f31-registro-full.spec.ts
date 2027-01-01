@@ -20,6 +20,7 @@ test('F31 registro: prueba gratis del plan Full, sin elegir plan', async ({ page
     await shot(page, 'F31', foto);
   }
   await page.locator('input[name=restaurantName]').fill('Local E2E');
+  await page.locator('input[name=city]').fill('Chillán'); // LOTE 349-B
   await page.locator('input[name=ownerName]').fill('Prueba E2E');
   await page.locator('input[name=email]').fill('f31@example.test');
   const clave = `Prueba${Date.now() % 10000}x`;

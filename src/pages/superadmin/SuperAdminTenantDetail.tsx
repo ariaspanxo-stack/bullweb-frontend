@@ -18,6 +18,7 @@ import { Modal } from '@/components/ui/superadmin/modal';
 import { SuspendTenantConfirm } from '@/components/superadmin/SuspendTenantConfirm'; // HOTFIX 294
 import { Input, Select } from '@/components/ui/superadmin/input';
 import { OnlinePaymentsBlock } from './OnlinePaymentsBlock'; // LOTE 324
+import { CartaSeoBlock } from './CartaSeoBlock'; // LOTE 349-B
 import { PlanPriceBlock, TenantModulesBlock } from './PlanModulesBlocks'; // LOTE 325
 import { CobranzaBlock } from './CobranzaBlock'; // TAREA 332
 import { isoToClDate, planLabel } from '@/lib/planLabel'; // TAREA 332
@@ -908,6 +909,8 @@ export default function SuperAdminTenantDetail() {
 
       {/* LOTE 324: pagos en linea por local (switch y comisiones) */}
       {id && <OnlinePaymentsBlock tenantId={id} />}
+      {/* LOTE 349-B: carta visible para Google */}
+      {id && <CartaSeoBlock tenantId={id} />}
 
       {/* LOTE 325: plan y precio, y modulos por local (reemplaza los modulos premium viejos sin endpoint) */}
       {id && <PlanPriceBlock tenantId={id} planRaw={sub?.plan ?? tenant?.plan} priceCLP={sub?.priceCLP ?? null} />}

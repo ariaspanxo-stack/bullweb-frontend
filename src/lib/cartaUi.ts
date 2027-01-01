@@ -77,3 +77,19 @@ export function isExtrasCategoryName(name: unknown): boolean {
   const n = String(name ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   return /\b(extras?|agregados?|adicionales?|acompanamientos?)\b/.test(n);
 }
+
+const sinTildes = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/**
+ * LOTE 349-B: "Dirección, Ciudad" sin repetir la ciudad si la dirección ya la trae (sin mirar tildes ni mayúsculas): como parte entre
+ * comas o al final después del número. Misma regla que el backend (shared/utils/ciudad.ts).
+ */
+export function direccionConCiudad(direccion: string | null | undefined, ciudad: string | null | undefined): string {
+  const d = (direccion ?? '').trim(), c = (ciudad ?? '').trim();
+  if (!d || !c) return d || c;
+  const buscada = sinTildes(c);
+  const yaEsta = !!buscada && d.split(/[,;]/).some((parte) => {
+    const p = sinTildes(parte);
+    return p === buscada || (p.endsWith(` ${buscada}`) && /\d/.test(p.slice(0, -buscada.length)));
+  });
+  return yaEsta ? d : `${d}, ${c}`;
+}

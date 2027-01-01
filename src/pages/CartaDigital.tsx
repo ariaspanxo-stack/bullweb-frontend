@@ -4,7 +4,8 @@ import { createPortal } from 'react-dom';
 import * as Sentry from '@sentry/react';
 import { QrOrderTracking, EncabezadoSeguimiento, normalizeWhatsAppPhone, saveActiveQrOrder, readActiveQrOrder, clearActiveQrOrder, qrTrackingPath } from '../components/carta/QrOrderTracking'; // HOTFIX 272b
 import { useQrOrderStatus, type QrOrderPhase } from '../hooks/useQrOrderStatus'; // HOTFIX 272b — barra fija
-import { isCashMethodName, aaSafeColor, titleCaseName, isExtrasCategoryName } from '../lib/cartaUi'; // HOTFIX 304 / 308
+import { isCashMethodName, aaSafeColor, titleCaseName, isExtrasCategoryName, direccionConCiudad } from '../lib/cartaUi'; // HOTFIX 304 / 308 / LOTE 349-B
+import { RetirarCartaHtml } from '../components/carta/RetirarCartaHtml'; // LOTE 349-B
 import { AddressAutocomplete, type AddressPlacesConfig } from '../components/delivery/AddressAutocomplete'; // LOTE 333
 import { textoCotizacion } from '../services/deliveryZonesService'; // LOTE 333 (solo el texto; la carta no usa el cliente api del panel)
 import { FotoCarta, type ImageVariants } from '../components/carta/FotoCarta'; // LOTE-UX1-IMG
@@ -236,6 +237,7 @@ function useBusinessHours(slug: string | null) {
   const [hours,      setHours]      = useState<Record<string, any> | null>(null);
   const [todayIdx,   setTodayIdx]   = useState(-1);
   const [timezone,   setTimezone]   = useState<string | null>(null);
+  const [respondido, setRespondido] = useState(false); // LOTE 349-B: el horario ya llegó (o falló)
 
   // Fetch — depende SOLO del slug (Hotfix #141)
   useEffect(() => {
@@ -255,7 +257,8 @@ function useBusinessHours(slug: string | null) {
         setHours(hours);
         setTimezone(timezone ?? null);
       })
-      .catch(() => { /* silencioso */ });
+      .catch(() => { /* silencioso */ })
+      .finally(() => setRespondido(true));
   }, [slug]);
 
   // Re-evaluación viva: al cargar hours, cada 60s y al volver a la pestaña (Hotfix #141, patrón #129)
@@ -279,7 +282,7 @@ function useBusinessHours(slug: string | null) {
     };
   }, [hours, timezone]);
 
-  return { isOpen, nextChange, hours, todayIdx };
+  return { isOpen, nextChange, hours, todayIdx, respondido };
 }
 
 // ── Skeleton components ─────────────────────────────────────────
@@ -2067,7 +2070,7 @@ export default function CartaDigital() {
   const { slug: slugFromPath } = useParams<{ slug?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const tenantSlug      = slugFromPath ?? searchParams.get('t') ?? null;
-  const { isOpen, nextChange, hours, todayIdx } = useBusinessHours(tenantSlug);
+  const { isOpen, nextChange, hours, todayIdx, respondido: horarioRespondido } = useBusinessHours(tenantSlug);
 
   // HOTFIX 304 (B5-10): QR de mesa por id (?mesaId=). La URL vieja ?mesa=N sirve si el número es único en el local;
   // si Salón y Terraza repiten el número, el cliente elige el salón antes de pedir.
@@ -2382,6 +2385,7 @@ export default function CartaDigital() {
   if (error) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 p-6 text-center" style={{ backgroundColor: '#09090b' }}>
+        <RetirarCartaHtml />
         <ShoppingBag className="w-12 h-12 text-gray-600" />
         <p className="text-gray-400">{error}</p>
         <button
@@ -2398,6 +2402,7 @@ export default function CartaDigital() {
   if (!loading && !error && categories.length === 0) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-3 p-6 text-center" style={{ backgroundColor: '#09090b' }}>
+        <RetirarCartaHtml listo={false} espera={3000} /> {/* entre reintentos sigue la carta del servidor */}
         <span className="text-6xl">🍽️</span>
         <h3 className="font-semibold text-gray-300 text-lg">Menú no disponible</h3>
         <p className="text-sm text-gray-500">
@@ -2438,6 +2443,7 @@ export default function CartaDigital() {
 
   return (
     <div className="min-h-screen text-white bw-reveal" style={{ backgroundColor: '#09090b' }}>
+      <RetirarCartaHtml listo={!tenantSlug || horarioRespondido} />
       {/* HOTFIX 272b — pedido QR activo (oculta mientras el sheet del carrito está abierto) */}
       {!showCart && <ActiveQrOrderBar tenantSlug={tenantSlug} />}
 
@@ -2461,7 +2467,7 @@ export default function CartaDigital() {
             {cartaSettings?.address && (
               <div className="flex items-center gap-1.5 max-w-[280px] px-3 py-1.5 rounded-full bg-gray-50 border border-gray-100 hover:border-gray-200 transition-colors">
                 <MapPin className="w-3.5 h-3.5 flex-shrink-0" style={{ color: themeColor }} />
-                <span className="truncate">{cartaSettings.address}{cartaSettings.city ? `, ${cartaSettings.city}` : ''}</span>
+                <span className="truncate">{direccionConCiudad(cartaSettings.address, cartaSettings.city)}</span>
               </div>
             )}
             <button
@@ -2541,7 +2547,7 @@ export default function CartaDigital() {
             {cartaSettings?.address && (
               <p className="flex items-start gap-2">
                 <MapPin className="w-4 h-4 mt-0.5 shrink-0" style={{ color: themeColor }} />
-                <span>{cartaSettings.address}{cartaSettings.city ? `, ${cartaSettings.city}` : ''}</span>
+                <span>{direccionConCiudad(cartaSettings.address, cartaSettings.city)}</span>
               </p>
             )}
             {cartaSettings?.phone && (

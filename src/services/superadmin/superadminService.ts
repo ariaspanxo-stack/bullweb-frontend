@@ -68,6 +68,14 @@ export interface OnlinePaymentsCfg {
   source:       'db' | 'env';
 }
 
+// LOTE 349-B
+export interface CartaSeoCfg {
+  enabled:   boolean;
+  indexable: boolean;
+  city:      string | null;
+  url:       string | null;
+}
+
 export interface Tenant {
   id: string;
   name: string;
@@ -202,6 +210,7 @@ export interface AlertsResponse {
 export interface CreateTenantDTO {
   name: string;
   slug: string;
+  city: string; // LOTE 349-B
   plan: string;
   priceCLP: number; // LOTE-SA-PRECIO: queda en la ficha, es lo que cobra Flow
   adminEmail: string;
@@ -357,6 +366,11 @@ const superadminService = {
   getOnlinePayments: (id: string) => saFetch<OnlinePaymentsCfg>(`/superadmin/tenants/${id}/online-payments`),
   updateOnlinePayments: (id: string, body: Partial<Pick<OnlinePaymentsCfg, 'enabled' | 'feeOnlinePct' | 'feePointPct'>>) =>
     saFetch<OnlinePaymentsCfg>(`/superadmin/tenants/${id}/online-payments`, { method: 'PATCH', body: JSON.stringify(body) }),
+
+  // LOTE 349-B: carta visible para Google por local
+  getCartaSeo:    (id: string) => saFetch<CartaSeoCfg>(`/superadmin/tenants/${id}/carta-seo`),
+  updateCartaSeo: (id: string, enabled: boolean) =>
+    saFetch<CartaSeoCfg>(`/superadmin/tenants/${id}/carta-seo`, { method: 'PATCH', body: JSON.stringify({ enabled }) }),
 
   // Notas internas
   getTenantNotes:    (id: string)                   => saFetch<any[]>(`/superadmin/tenants/${id}/notes`),

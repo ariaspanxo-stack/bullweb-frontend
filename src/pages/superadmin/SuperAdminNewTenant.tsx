@@ -42,7 +42,7 @@ export default function SuperAdminNewTenant() {
   const fmt = (n: number) => new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(n);
 
   const [form, setForm] = useState<Omit<CreateTenantDTO, 'priceCLP'>>({
-    name: '', slug: '', plan: 'FULL', adminEmail: '', adminName: '',
+    name: '', slug: '', city: '', plan: 'FULL', adminEmail: '', adminName: '',
   });
   const [price, setPrice] = useState(String(DEFAULT_PRICE.FULL));
   const priceCLP = parsePrice(price);
@@ -66,7 +66,7 @@ export default function SuperAdminNewTenant() {
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.name || !form.slug || !form.adminEmail || !form.adminName) {
+    if (!form.name || !form.slug || form.city.trim().length < 2 || !form.adminEmail || !form.adminName) {
       toast.error('Completa todos los campos'); return;
     }
     if (priceCLP === null) {
@@ -160,6 +160,12 @@ export default function SuperAdminNewTenant() {
                 className="flex-1 bg-gray-950 border border-white/10 rounded-r-lg px-3 py-2.5 text-sm text-gray-200 placeholder:text-gray-600 focus:border-brand-500 focus:ring-1 focus:ring-brand-500 focus:outline-none transition-colors" />
             </div>
             <p className="text-xs text-gray-600 mt-1">Solo minúsculas, números y guiones. No se puede cambiar después.</p>
+          </div>
+
+          <div>
+            <label htmlFor="sa-nuevo-ciudad" className="block text-sm text-gray-400 mb-1.5">Ciudad o comuna *</label>
+            <input id="sa-nuevo-ciudad" value={form.city} onChange={set('city')} maxLength={100} placeholder="Ej: Chillán" data-testid="sa-nuevo-ciudad"
+              className="w-full bg-gray-950 border border-white/10 rounded-lg px-3 py-2.5 text-sm text-gray-200 placeholder:text-gray-600 focus:border-brand-500 focus:ring-1 focus:ring-brand-500 focus:outline-none transition-colors" />
           </div>
 
           <div>

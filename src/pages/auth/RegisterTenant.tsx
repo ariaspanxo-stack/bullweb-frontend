@@ -20,6 +20,8 @@ import { track, utmCapture }               from '@/lib/measurement';
 const registerTenantSchema = z.object({
   restaurantName: z
     .string().min(2, 'El nombre del restaurante es requerido').max(100).trim(),
+  city: z
+    .string().trim().min(2, 'La ciudad es requerida').max(100), // LOTE 349-B
   ownerName: z
     .string().min(2, 'Tu nombre es requerido').trim(),
   email: z
@@ -76,6 +78,7 @@ export default function RegisterTenant() {
     try {
       const res = await api.post('/onboarding/register', {
         restaurantName: data.restaurantName,
+        city:           data.city,
         adminName:      data.ownerName,
         adminEmail:     data.email,
         adminPhone:     data.phone,
@@ -290,6 +293,25 @@ export default function RegisterTenant() {
               {errors.restaurantName && (
                 <p className="text-red-500 text-xs mt-1">{errors.restaurantName.message}</p>
               )}
+            </div>
+
+            {/* Ciudad — LOTE 349-B */}
+            <div>
+              <label htmlFor="registro-ciudad" className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">
+                Ciudad o comuna del local <span className="text-orange-500">*</span>
+              </label>
+              <input
+                id="registro-ciudad"
+                {...register('city')}
+                placeholder="Ej: Chillán"
+                autoComplete="address-level2"
+                className={`w-full border rounded-xl px-4 py-3 text-sm text-slate-800 placeholder-slate-300 focus:outline-none focus:ring-2 transition-colors ${
+                  errors.city
+                    ? 'border-red-300 focus:border-red-400 focus:ring-red-100'
+                    : 'border-slate-200 focus:border-orange-400 focus:ring-orange-100'
+                }`}
+              />
+              {errors.city && <p className="text-red-500 text-xs mt-1">{errors.city.message}</p>}
             </div>
 
             {/* Tu nombre */}

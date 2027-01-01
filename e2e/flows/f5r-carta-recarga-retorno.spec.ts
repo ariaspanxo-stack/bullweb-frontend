@@ -27,6 +27,13 @@ test('F5 carta: carrito tras recargar, pedido completo y retorno de Mercado Pago
       const html = await (await page.request.get(`${baseURL()}/carta/${SANDBOX_SLUG}`)).text();
       expect(html).toContain('<meta name="robots" content="noindex" />');
       expect(html).toMatch(/<link rel="canonical" href="[^"]+\/carta\/tu-mejor-sabor" \/>/);
+      // LOTE 349-B: E2E_CARTA_SEO=1 corre todo F5 con el interruptor del sandbox encendido (se deja puesto en la BD del carril antes de partir)
+      const encendido = process.env.E2E_CARTA_SEO === '1';
+      expect(html.includes('id="carta-html"'), 'carta escrita en el HTML').toBe(encendido);
+      expect(html.includes('application/ld+json'), 'datos estructurados').toBe(encendido);
+      const mapa = await page.request.get(`${baseURL()}/carta/sitemap.xml`);
+      expect(mapa.headers()['content-type']).toContain('application/xml');
+      expect(await mapa.text(), 'el sandbox nunca entra al sitemap').not.toContain('<loc>');
       const r = await cli.goto(`${baseURL()}/carta/no-existe-zzz`);
       expect(r?.status(), 'slug inexistente').toBe(404);
       await expect(cli.getByText(/no encontrad|no existe|no disponible|no encontramos/i).first()).toBeVisible({ timeout: 20000 });

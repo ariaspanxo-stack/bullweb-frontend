@@ -1,0 +1,3 @@
+# BullWeb: todo se puede leer. No bloquear aqui las cartas con noindex: Google tiene que abrirlas para sacarlas.
+User-agent: *
+Allow: /

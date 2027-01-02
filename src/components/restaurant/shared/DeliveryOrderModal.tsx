@@ -4,6 +4,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 import { displayName } from '@/utils/displayFormat';
+import { NotaProducto } from '../../orders/NotaProducto'; // CARTA-NOTA
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -798,7 +799,7 @@ export function DeliveryOrderModal({
                 emptyIcon={isDelivery ? 'truck' : 'bag'}
                 alwaysShowFooter
                 existingSection={existingItems.length > 0 || pendingItems.length > 0 ? (
-                  <div className="lg:overflow-y-auto lg:max-h-[45%] p-3 space-y-1 border-b border-gray-200 bg-gray-50">
+                  <div className={`lg:overflow-y-auto ${pendingItems.length === 0 && existingItems.some(i => i.notes) ? 'lg:max-h-[65%]' : 'lg:max-h-[45%]'} p-3 space-y-1 border-b border-gray-200 bg-gray-50`}>
                     {/* ── Items en BD (contrato: existingSection, sobre los nuevos) ── */}
                     {existingItems.map(item => {
                       const localNote = itemNotes[item.id] ?? item.notes ?? '';
@@ -882,12 +883,7 @@ export function DeliveryOrderModal({
 
                           {/* Nota guardada visible */}
                           {!isEditing && !cancelled && hasNote && (
-                            <p
-                              className="ml-7 mt-1 text-sm font-medium text-orange-500 cursor-pointer hover:text-orange-700"
-                              onClick={() => setEditingNote(item.id)}
-                            >
-                              ✏️ {localNote}
-                            </p>
+                            <p className="ml-7 cursor-pointer" onClick={() => setEditingNote(item.id)}><NotaProducto nota={localNote} /></p>
                           )}
                         </div>
                       );

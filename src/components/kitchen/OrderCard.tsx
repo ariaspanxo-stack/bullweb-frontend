@@ -218,7 +218,7 @@ export default function OrderCard({ order }: OrderCardProps) {
                         <div className="text-xs text-red-600 font-bold uppercase mb-1">
                           Notas Especiales
                         </div>
-                        <div className="text-sm text-red-900 font-semibold">
+                        <div className="text-sm text-red-900 font-semibold [overflow-wrap:anywhere]">
                           {item.notes}
                         </div>
                       </div>

@@ -8,6 +8,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 import { useEffect, useState } from 'react';
+import { NotaProducto } from '../../orders/NotaProducto'; // CARTA-NOTA
 import { ChefHat, Check, RotateCcw, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { restaurantService } from '../../../services/restaurantService';
@@ -80,6 +81,7 @@ export function ItemPrepList({ orderId, items, onChanged }: {
               {modifierNames(i.modifiers) && <span className="block text-xs text-slate-500 truncate">+ {modifierNames(i.modifiers)}</span>}
               {st === 'PREPARING' && <span className="block text-xs font-semibold text-amber-700">En preparación</span>}
               {isDone(st) && <span className="block text-xs font-semibold text-slate-700">Listo</span>}
+              <NotaProducto nota={i.notes} />
             </p>
             {st === 'PENDING' && (
               <button type="button" className={BTN_SECONDARY} disabled={loading} onClick={() => change(i.id, 'PREPARING')}>

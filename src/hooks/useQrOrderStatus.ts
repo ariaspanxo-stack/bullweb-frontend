@@ -30,7 +30,7 @@ export interface QrOrderLiveStatus {
   /** TAREA 280 — avance por ítem del pedido aceptado (conteos y el producto en curso). */
   progress:         { ready: number; total: number; current: string | null } | null;
   /** HOTFIX 291 — detalle del pedido: productos con sus modificadores y precio por unidad (con extras). */
-  items:            { name: string; quantity: number; price: number; modifiers: { name: string; price: number }[] }[];
+  items:            { name: string; quantity: number; price: number; modifiers: { name: string; price: number }[]; notes?: string }[];
   /** LOTE MP-A — pago con Mercado Pago (null si el pedido no se paga en linea). */
   payment:          { status: string; amount: number | null; canPay: boolean; deadline: string | null; checkoutUrl: string | null } | null;
   /** LOTE 324 — enlace de resenas Google del local (null si no esta configurado). */

@@ -10,6 +10,7 @@ import { AddressAutocomplete, type AddressPlacesConfig } from '../components/del
 import { textoCotizacion } from '../services/deliveryZonesService'; // LOTE 333 (solo el texto; la carta no usa el cliente api del panel)
 import { FotoCarta, type ImageVariants } from '../components/carta/FotoCarta'; // LOTE-UX1-IMG
 import { CartaNueva, useTituloLocal, type Diseno } from '../components/carta/nueva/CartaNueva'; // REDISENO-CARTA
+import { CampoNota, NotaDeLinea, agregarLinea, cambiarCantidad, firmaLinea, lineaParaQuitar, guardarNotasAbiertas, ponerNota } from '../components/carta/nueva/notas'; // CARTA-NOTA
 import { ShoppingBag, Search, ChevronLeft, ChevronRight, ChevronDown, Clock, ShoppingCart, Plus, Minus, Trash2, X, CheckCircle, MapPin, Phone, Mail, Instagram, Facebook, Globe, MessageCircle } from 'lucide-react';
 
 const fmtCLP = (n: number) => `$${Math.round(n).toLocaleString('es-CL', { maximumFractionDigits: 0 })}`;
@@ -600,6 +601,11 @@ const PAYMENT_DESC: Record<string, string> = {
 // entrega, datos, pago, éxito) heredan del padre — sin fixed propio, se
 // corrigen solos al liberar esta jaula.
 // LOTE-UX1-CARTA (#1): alto y borde superior del viewport VISUAL (con el teclado abierto el layout viewport de iOS no se achica).
+// CARTA-NOTA: la nota de un producto se muestra con su boton Guardar; los demas campos, al centro como siempre.
+function mostrarCampo(campo: HTMLElement, behavior?: ScrollBehavior) {
+  const nota = campo.closest('[data-testid="nota-editor"]');
+  (nota ?? campo).scrollIntoView({ block: nota ? 'end' : 'center', behavior });
+}
 function useViewportVisual() {
   const leer = () => {
     const vv = typeof window !== 'undefined' ? window.visualViewport : null;
@@ -613,7 +619,7 @@ function useViewportVisual() {
       setV(leer());
       // el campo enfocado vuelve a quedar a la vista cuando el teclado cambia el alto visible (solo en resize: en scroll seria un bucle)
       const a = document.activeElement as HTMLElement | null;
-      if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && a.closest('[data-bw-sheet]')) window.setTimeout(() => a.scrollIntoView({ block: 'center' }), 50);
+      if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && a.closest('[data-bw-sheet]')) window.setTimeout(() => mostrarCampo(a), 50);
     };
     vv?.addEventListener('resize', alCambiar);
     vv?.addEventListener('scroll', alMover);
@@ -637,7 +643,7 @@ function SheetWrap({
   const alEnfocar = (e: React.FocusEvent<HTMLDivElement>) => {
     const t = e.target as HTMLElement;
     if (t.tagName !== 'INPUT' && t.tagName !== 'TEXTAREA') return;
-    window.setTimeout(() => t.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300);
+    window.setTimeout(() => mostrarCampo(t, 'smooth'), 300);
   };
   return createPortal(
     <>
@@ -1033,6 +1039,7 @@ function CartSheet({
   onClose,
   onUpdate,
   onOrderSuccess,
+  notas = null,
   tableId = null,
   orderingBlocked = null,
 }: {
@@ -1051,6 +1058,7 @@ function CartSheet({
   onClose:          () => void;
   onUpdate:         (productId: string, delta: number) => void;
   onOrderSuccess:   () => void;
+  notas?:           { onDelta: (k: number, delta: number) => void; onNota: (k: number, texto: string) => void; fono: string | null } | null; // CARTA-NOTA: solo carta nueva
 }) {
   // LOTE 308b (CUP-9): cupon validado por el servidor; descuento y total vienen de su respuesta
   const [couponInput,   setCouponInput]   = useState('');
@@ -1200,13 +1208,14 @@ function CartSheet({
   // Truncamiento: >20 ítems → primeros 20 + línea "... y {N} ítems más".
   function buildWhatsAppOrderMessage(): string {
     const lines: string[] = ['Hola! Quiero hacer un pedido:'];
-    for (const i of cart.slice(0, 20)) {
+    const visibles = notas ? cart.filter((i, k) => k < 20 || i.notes) : cart.slice(0, 20); // CARTA-NOTA: una nota nunca queda fuera del mensaje
+    for (const i of visibles) {
       lines.push(`${i.quantity}x ${i.product.name} — ${fmtCLP(itemUnitPrice(i) * i.quantity)}`);
       for (const m of i.modifiers ?? []) lines.push(`  ${m.name}`);
       if (i.notes) lines.push(`  Nota: ${i.notes}`);
     }
-    if (cart.length > 20) {
-      lines.push(`... y ${cart.length - 20} ítems más (total referencial ${fmtCLP(total)})`);
+    if (cart.length > visibles.length) {
+      lines.push(`... y ${cart.length - visibles.length} ítems más (total referencial ${fmtCLP(total)})`);
     }
     if (serveAtTable && tableNumber) lines.push(`Servir en mi mesa ${tableNumber}`);
     else if (orderType === 'delivery') lines.push('Delivery');
@@ -1965,8 +1974,9 @@ function CartSheet({
   }
 
   // ── PASO 1: CARRITO ──────────────────────────────────────────
+  const cerrarCarrito = () => { guardarNotasAbiertas(); onClose(); }; // CARTA-NOTA: lo escrito no se pierde
   return (
-    <SheetWrap onClose={onClose}>
+    <SheetWrap onClose={cerrarCarrito}>
       <SheetTopBar
         title={
           <span className="flex items-center gap-2">
@@ -1975,7 +1985,7 @@ function CartSheet({
             {tableNumber && <span className="text-sm font-normal" style={{ color: themeColor }}>· Mesa {tableNumber}</span>}
           </span>
         }
-        onClose={onClose}
+        onClose={cerrarCarrito}
       />
 
       {/* Indicador de Progreso */}
@@ -1990,8 +2000,9 @@ function CartSheet({
       </div>
 
       <div className="flex-1 overflow-y-auto px-5 py-3 space-y-3">
-        {cart.map(item => (
-          <div key={item.product.id} className="flex items-center gap-3 py-2">
+        {cart.map((item, k) => (
+          <div key={notas ? firmaLinea(item) : item.product.id}>
+          <div className="flex items-center gap-3 py-2">
             <div className="w-10 h-10 rounded-lg bg-gray-800 shrink-0 flex items-center justify-center overflow-hidden">
               {item.product.image
                 ? <FotoCarta src={item.product.image} variants={item.product.imageVariants} sizes="40px" alt="" width={40} height={40} className="w-full h-full object-cover" />
@@ -2004,7 +2015,7 @@ function CartSheet({
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
-                onClick={() => onUpdate(item.product.id, -1)}
+                onClick={() => (notas ? notas.onDelta(k, -1) : onUpdate(item.product.id, -1))}
                 className="w-7 h-7 bg-gray-700 hover:bg-gray-600 rounded-full flex items-center justify-center transition-colors"
               >
                 {item.quantity === 1
@@ -2014,7 +2025,7 @@ function CartSheet({
               </button>
               <span className="w-5 text-center text-white font-bold text-sm">{item.quantity}</span>
               <button
-                onClick={() => onUpdate(item.product.id, +1)}
+                onClick={() => (notas ? notas.onDelta(k, 1) : onUpdate(item.product.id, +1))}
                 className="w-7 h-7 rounded-full flex items-center justify-center transition-colors"
                 style={{ background: themeColor }}
               >
@@ -2025,10 +2036,13 @@ function CartSheet({
               {fmtCLP(precioConOpciones(item) * item.quantity)}
             </span>
           </div>
+          {notas && <NotaDeLinea nota={item.notes} producto={titleCaseName(item.product.name)} unidades={item.quantity} tema={themeColor} fono={notas.fono} onGuardar={t => notas.onNota(k, t)} />}
+          </div>
         ))}
       </div>
 
-      <div className="px-5 pb-6 pt-3 border-t border-gray-800 shrink-0 space-y-3">
+      {/* CARTA-NOTA: en celular, mientras se escribe una nota el pie deja el lugar al campo y a su botón */}
+      <div className="px-5 pb-6 pt-3 border-t border-gray-800 shrink-0 space-y-3 max-md:[[data-bw-sheet]:has([data-testid=nota-editor])_&]:hidden">
         <div className="flex items-center justify-between">
           <span className="text-gray-400 text-sm">{totalQty} {totalQty === 1 ? 'ítem' : 'ítems'}</span>
           <span className="text-white font-black text-xl">{fmtCLP(total)}</span>
@@ -2039,7 +2053,7 @@ function CartSheet({
           </div>
         )}
         <button
-          onClick={() => setStep('type')}
+          onClick={() => { guardarNotasAbiertas(); setStep('type'); }}
           disabled={cart.length === 0 || !!orderingBlocked}
           className="w-full py-4 disabled:opacity-40 text-white font-extrabold text-base tracking-wide rounded-2xl bg-gradient-to-r from-orange-500 to-red-500 shadow-lg shadow-orange-500/30 hover:shadow-xl hover:shadow-orange-500/40 hover:scale-[1.02] transition-all duration-200"
         >
@@ -2194,6 +2208,8 @@ export default function CartaDigital() {
     });
   }, []);
 
+  const diseno: Diseno | null = cartaSettings ? cartaSettings.diseno ?? null : disenoDelHtml(); // CARTA-NOTA: arriba porque el carrito tambien depende del diseno
+
   // ── Cart state (persistido en localStorage por restaurante + mesa) ──
   const cartKey = `bullweb:cart:${tenantSlug ?? 'default'}:${mesaIdParam ?? mesaParam ?? 'generico'}`;
   const [cart,     setCart]     = useState<CartItem[]>(() => {
@@ -2218,6 +2234,7 @@ export default function CartaDigital() {
     (mods ?? []).map(m => m.optionId).sort().join('|');
   const addToCart = useCallback((product: Product, selectedMods?: CartItem['modifiers'], itemNotes?: string, qty = 1) => {
     setCart(prev => {
+      if (diseno) return agregarLinea(prev, { product, quantity: qty, ...(selectedMods?.length ? { modifiers: selectedMods } : {}), notes: itemNotes }); // CARTA-NOTA
       const sig = modsSignature(selectedMods);
       const existing = prev.find(i => i.product.id === product.id && modsSignature(i.modifiers) === sig);
       if (existing) return prev.map(i =>
@@ -2230,7 +2247,7 @@ export default function CartaDigital() {
       if (itemNotes && itemNotes.trim()) entry.notes = itemNotes.trim();
       return [...prev, entry];
     });
-  }, []);
+  }, [diseno]);
 
   // HOTFIX #233 (F3) — con modifiers puede haber VARIAS entradas del mismo
   // productId (selecciones distintas): el delta aplica SOLO a la primera
@@ -2247,6 +2264,12 @@ export default function CartaDigital() {
     });
   }, []);
 
+  // CARTA-NOTA: en la carta nueva cada línea se maneja por su posición (puede haber varias del mismo producto con notas distintas)
+  const deltaLinea = useCallback((k: number, delta: number) => setCart(prev => cambiarCantidad(prev, k, delta)), []);
+  const notaLinea = useCallback((k: number, texto: string) => setCart(prev => ponerNota(prev, k, texto)), []);
+  const quitarDeCarta = useCallback((productId: string) => setCart(prev => cambiarCantidad(prev, lineaParaQuitar(prev, productId), -1)), []);
+  const fonoWa = cartaSettings?.whatsapp ?? cartaSettings?.phone ?? null;
+
   const totalCartQty = cart.reduce((s, i) => s + i.quantity, 0);
   // HOTFIX #233 (F3) — total del carrito con delta de modifiers (display)
   const cartUnitPrice = (i: CartItem) =>
@@ -2254,9 +2277,9 @@ export default function CartaDigital() {
   const totalCartAmt = cart.reduce((s, i) => s + cartUnitPrice(i) * i.quantity, 0);
   const cartQtyMap   = useMemo<Record<string, number>>(() => {
     const m: Record<string, number> = {};
-    for (const i of cart) m[i.product.id] = i.quantity;
+    for (const i of cart) m[i.product.id] = diseno ? (m[i.product.id] ?? 0) + i.quantity : i.quantity;
     return m;
-  }, [cart]);
+  }, [cart, diseno]);
 
   // HOTFIX 304: tema del local con contraste mínimo AA (se oscurece si no llega a 4.5:1 contra blanco)
   const themeColor = useMemo(() => aaSafeColor(cartaSettings?.themeColor ?? '#FF6B35'), [cartaSettings?.themeColor]);
@@ -2424,7 +2447,6 @@ export default function CartaDigital() {
   }, [categories]);
 
   // REDISENO-CARTA: interruptor por local. Sin valor, la carta de siempre
-  const diseno: Diseno | null = cartaSettings ? cartaSettings.diseno ?? null : disenoDelHtml();
   const nombreLocal = cartaSettings ? stripTechSuffix(cartaSettings.restaurantName) || cartaSettings.restaurantName : null;
   useTituloLocal(!!diseno, nombreLocal, diseno, themeColor);
 
@@ -2561,7 +2583,10 @@ export default function CartaDigital() {
           unitario={cartUnitPrice as (i: { product: { price: number } }) => number}
           puede={canOrder && isOpen !== false}
           onAdd={p => (needsSelector(p as Product) ? setSelected(p as Product) : addToCart(p as Product))}
-          onDelta={updateCartItem}
+          onQuitar={quitarDeCarta}
+          onLinea={deltaLinea}
+          onNota={notaLinea}
+          fono={fonoWa}
           onAbrir={p => setSelected(p as Product)}
           onVerPedido={() => setShowCart(true)}
           pedidoAbierto={showCart}
@@ -3093,6 +3118,7 @@ export default function CartaDigital() {
           couponsEnabled={cartaSettings?.couponsEnabled === true}
           onClose={() => setShowCart(false)}
           onUpdate={updateCartItem}
+          notas={diseno ? { onDelta: deltaLinea, onNota: notaLinea, fono: fonoWa } : null}
           onOrderSuccess={() => {
             setCart([]);
             try { localStorage.removeItem(cartKey); } catch { /* ignore */ }
@@ -3320,7 +3346,7 @@ export default function CartaDigital() {
                       );
                     })}
                     {/* Nota por ítem (opcional) */}
-                    <div>
+                    {!diseno && <div>
                       <h3 className="font-bold text-gray-900 mb-2">Nota para la cocina</h3>
                       <input
                         type="text"
@@ -3330,9 +3356,11 @@ export default function CartaDigital() {
                         placeholder="Ej: sin cebolla, término medio…"
                         className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm text-gray-700 focus:outline-none focus:border-gray-400"
                       />
-                    </div>
+                    </div>}
                   </div>
                 )}
+                {/* CARTA-NOTA: en la carta nueva la nota está en todos los productos, tengan o no opciones */}
+                {diseno && selected.available !== false && canOrder && <div className="mt-5"><CampoNota valor={itemNote} onCambio={setItemNote} fono={fonoWa} unidades={modalQty} /></div>}
               </div>
           </VentanaProducto>
         );

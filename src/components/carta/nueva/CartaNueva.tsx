@@ -18,7 +18,7 @@ export interface PropsCartaNueva {
   categorias: CategoriaCarta[]; todas: CategoriaCarta[]; top: ProductoCarta[]; verTop: boolean; prioritarias: Set<string>;
   busqueda: string; onBuscar: (v: string) => void; etiquetas: Record<string, { label: string; emoji: string; bg: string; text: string }>; tags: string[]; tag: string | null; onTag: (t: string | null) => void;
   cart: ItemCarta[]; cantidades: Record<string, number>; qty: number; total: number; unitario: (i: ItemCarta) => number; puede: boolean;
-  onAdd: (p: ProductoCarta) => void; onDelta: (id: string, d: number) => void; onAbrir: (p: ProductoCarta) => void; onVerPedido: () => void; pedidoAbierto: boolean;
+  onAdd: (p: ProductoCarta) => void; onQuitar: (id: string) => void; onLinea: (k: number, d: number) => void; onNota: (k: number, texto: string) => void; fono: string | null; onAbrir: (p: ProductoCarta) => void; onVerPedido: () => void; pedidoAbierto: boolean;
 }
 
 const ANCHO = 'mx-auto w-full max-w-[1320px]';
@@ -70,7 +70,7 @@ export function CartaNueva(p: PropsCartaNueva) {
   );
 
   const tarjeta = (x: ProductoCarta, deTop: boolean) => {
-    const props = { p: x, n: p.cantidades[x.id] ?? 0, tema: p.tema, puede: p.puede, etiquetas: p.etiquetas, prioritaria: p.prioritarias.has(x.id) && (deTop || !p.verTop), onAdd: () => p.onAdd(x), onRemove: () => p.onDelta(x.id, -1), onAbrir: () => p.onAbrir(x) };
+    const props = { p: x, n: p.cantidades[x.id] ?? 0, tema: p.tema, puede: p.puede, etiquetas: p.etiquetas, prioritaria: p.prioritarias.has(x.id) && (deTop || !p.verTop), onAdd: () => p.onAdd(x), onRemove: () => p.onQuitar(x.id), onAbrir: () => p.onAbrir(x) };
     return deTop && topConFotos ? <TarjetaFoto {...props} /> : <Fila {...props} />;
   };
   const seccion = (id: string, titulo: string, prods: ProductoCarta[]) => {
@@ -96,7 +96,7 @@ export function CartaNueva(p: PropsCartaNueva) {
       {p.categorias.length === 0 && (p.busqueda || p.tag) && <p className="text-center text-stone-600 py-16">{p.busqueda ? `Sin resultados para "${p.busqueda}"` : 'Sin productos con este filtro'}</p>}
     </main>
   );
-  const pedido = <MiPedido cart={p.cart} qty={p.qty} total={p.total} unitario={p.unitario} tema={p.tema} onDelta={p.onDelta} onVer={p.onVerPedido} clase="mt-6" />;
+  const pedido = <MiPedido cart={p.cart} qty={p.qty} total={p.total} unitario={p.unitario} tema={p.tema} onLinea={p.onLinea} onNota={p.onNota} fono={p.fono} onVer={p.onVerPedido} clase="mt-6" />;
 
   return (
     <div ref={raiz} data-testid={`carta-diseno-${p.diseno}`} className={`min-h-screen text-stone-900 bg-white md:bg-[#f6f5f2] ${p.qty > 0 ? 'pb-24 lg:pb-0' : ''}`}>

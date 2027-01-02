@@ -149,7 +149,7 @@ function KdsTicketBase({ order, mode, thresholds, leaving, busy, onItem, onAllRe
                   {item.notes && (
                     <span className="mt-[0.15em] flex items-start gap-[0.25em] text-amber-300 font-bold text-[length:max(20px,1em)] leading-snug" data-testid="kds-nota">
                       <AlertTriangle className="w-[1em] h-[1em] mt-[0.15em] shrink-0" aria-hidden />
-                      <span>{item.notes}</span>
+                      <span className="min-w-0 whitespace-pre-line [overflow-wrap:anywhere]">{item.notes}</span>
                     </span>
                   )}
                 </span>

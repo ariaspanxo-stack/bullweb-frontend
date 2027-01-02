@@ -3,6 +3,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 import { useState } from 'react';
+import { NotaProducto } from '../../../components/orders/NotaProducto'; // CARTA-NOTA
 import { X, Plus, Minus, Trash2, ChefHat, Loader2, MoreHorizontal } from 'lucide-react';
 import { MeseroActionSheet }   from './MeseroActionSheet';
 import { MeseroSplitSheet }    from './MeseroSplitSheet';
@@ -98,7 +99,7 @@ export function MeseroOrderPanel({
                             {item.quantity}× {item.name}
                           </p>
                           {item.notes && (
-                            <p className="text-xs text-amber-600">📝 {item.notes}</p>
+                            <NotaProducto nota={item.notes} />
                           )}
                         </div>
                         <span className="text-sm text-gray-500 ml-2">
@@ -148,7 +149,7 @@ export function MeseroOrderPanel({
                           <div className="flex-1 min-w-0">
                             <p className="text-sm font-medium text-gray-800 truncate">{item.name}</p>
                             {item.notes && (
-                              <p className="text-xs text-amber-600">📝 {item.notes}</p>
+                              <NotaProducto nota={item.notes} />
                             )}
                           </div>
 

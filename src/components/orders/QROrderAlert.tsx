@@ -3,6 +3,7 @@
 // Se muestra en el panel cuando llega un pedido (Parte 3 del flujo)
 // ─────────────────────────────────────────────────────────────────────────────
 import { displayName } from '@/utils/displayFormat';
+import { NotaProducto } from './NotaProducto'; // CARTA-NOTA
 import { createPortal } from 'react-dom';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -209,7 +210,7 @@ export function QROrderAlert({ order, onAccept, onCancel, pendientes = 1 }: Prop
 
         {/* Items */}
         <div className="px-5 pb-3">
-          <div className="bg-gray-800/60 rounded-xl divide-y divide-gray-700/50 max-h-36 overflow-y-auto">
+          <div className={`bg-gray-800/60 rounded-xl divide-y divide-gray-700/50 ${order.items.some(i => i.notes) ? 'max-h-72' : 'max-h-36'} overflow-y-auto`}>
             {order.items.map((item, i) => (
               <div key={i} className="flex justify-between items-center px-3 py-2 text-sm">
                 <span className="text-gray-300">
@@ -218,6 +219,7 @@ export function QROrderAlert({ order, onAccept, onCancel, pendientes = 1 }: Prop
                   {modifierNames((item as any).modifiers) && ( /* LOTE UX2-POS (H04) */
                     <span data-testid="qr-item-mods" className="block text-xs text-gray-400">+ {modifierNames((item as any).modifiers)}</span>
                   )}
+                  <NotaProducto nota={item.notes} />
                 </span>
                 <span className="text-white font-semibold shrink-0 ml-2">
                   {fmtCLP(item.price * item.quantity)}

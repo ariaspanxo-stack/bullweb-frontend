@@ -4,6 +4,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 import { OriginBadge } from '@/components/orders/OriginBadge'; // LOTE-ORIGEN
+import { NotaProducto } from '../../../components/orders/NotaProducto'; // CARTA-NOTA
 import { originOf } from '@/lib/orderOrigin';
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom'; // LOTE 323 (Agregar cliente)
@@ -207,7 +208,7 @@ export function MeseroOrderView({
                           {item.quantity}× {item.name}
                         </p>
                         {item.notes && (
-                          <p className="text-xs text-amber-600">📝 {item.notes}</p>
+                          <NotaProducto nota={item.notes} />
                         )}
                       </div>
                       <span className="text-sm text-gray-500 ml-2 flex-shrink-0">

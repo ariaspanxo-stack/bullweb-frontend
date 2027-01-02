@@ -6,6 +6,7 @@
 // seguimiento, y helpers de localStorage para la barra fija del menú.
 // ═══════════════════════════════════════════════════════════════
 import { useEffect, useState } from 'react';
+import { NotaProducto } from '../orders/NotaProducto'; // CARTA-NOTA
 import { CheckCircle, Clock, MessageCircle, X, XCircle } from 'lucide-react';
 import { useQrOrderStatus, type QrOrderPhase } from '@/hooks/useQrOrderStatus';
 
@@ -446,6 +447,7 @@ export function QrOrderTracking({
                 {it.modifiers.map((m, j) => (
                   <p key={j} className="text-xs text-zinc-400">+ {m.name}{m.price ? ` (${m.price > 0 ? '+' : '-'}${fmtCLP(Math.abs(m.price))})` : ''}</p>
                 ))}
+                <NotaProducto nota={it.notes} />
               </div>
               <p className="font-bold text-zinc-100 flex-shrink-0">{fmtCLP(it.price * it.quantity)}</p>
             </div>

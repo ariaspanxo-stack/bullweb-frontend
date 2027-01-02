@@ -7,6 +7,7 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 import { useState, useEffect, useRef } from 'react';
+import { NotaProducto } from '../../../components/orders/NotaProducto'; // CARTA-NOTA
 import { usePlan } from '@/hooks/usePlan';
 import { createPortal } from 'react-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -934,9 +935,7 @@ export const OrderModal = ({
                             </p>
                           )}
                           {!item.isCancelled && item.notes && (
-                            <p className="text-xs text-amber-700 truncate flex items-center gap-1">
-                              <MessageSquare size={10} /> {item.notes}
-                            </p>
+                            <NotaProducto nota={item.notes} />
                           )}
                         </div>
                         <span className={`text-[14px] font-bold whitespace-nowrap flex-shrink-0 ${item.isCancelled ? 'text-slate-400 line-through' : 'text-gray-500'}`}>

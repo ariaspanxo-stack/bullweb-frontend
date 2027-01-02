@@ -5,6 +5,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 import { useState, useRef, useEffect } from 'react';
+import { NotaProducto } from '../../orders/NotaProducto'; // CARTA-NOTA
   import {
     CheckCircle, Package, DollarSign,
     MoreHorizontal, X,
@@ -97,8 +98,9 @@ function ItemsSummaryInline({ items }: { items: any[] }) {
       </p>
     );
   }
-  const visible = active.slice(0, 3);
-  const hidden  = active.length - 3;
+  // CARTA-NOTA: un producto con nota siempre se muestra, aunque sea el cuarto
+  const visible = active.filter((i: any, k: number) => k < 3 || i.notes);
+  const hidden  = active.length - visible.length;
   return (
     <div className="flex flex-col gap-0.5 min-w-0">
       {visible.map((i: any, idx: number) => (
@@ -106,6 +108,7 @@ function ItemsSummaryInline({ items }: { items: any[] }) {
           <span className="font-bold text-slate-900">{i.quantity}×</span> {i.productName}
           {/* HOTFIX 291: modificadores elegidos */}
           {modifierNames(i.modifiers) && <span className="block text-xs text-slate-500 truncate">+ {modifierNames(i.modifiers)}</span>}
+          <NotaProducto nota={i.notes} />
         </p>
       ))}
       {hidden > 0 && (

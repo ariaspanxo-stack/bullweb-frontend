@@ -3,6 +3,7 @@
 // Accesible desde QR impreso: /r/:orderId
 
 import { useParams } from 'react-router-dom';
+import { NotaProducto } from '../components/orders/NotaProducto'; // CARTA-NOTA
 import { useEffect, useState } from 'react';
 import { Share2, Printer } from 'lucide-react';
 import api from '../services/api';
@@ -155,7 +156,7 @@ export default function ReceiptPage() {
                     <p key={j} className="text-xs text-gray-500">+ {m.name}{m.price ? ` (${m.price > 0 ? '+' : '-'}${fmt(Math.abs(m.price))})` : ''}</p>
                   ))}
                   {item.notes && (
-                    <p className="text-xs text-gray-400 italic">{item.notes}</p>
+                    <NotaProducto nota={item.notes} />
                   )}
                 </div>
                 <div className="text-right shrink-0">

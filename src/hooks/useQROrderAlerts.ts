@@ -20,7 +20,7 @@ export interface QROrder {
   customerPhone:   string;
   customerAddress: string | null;
   total:           number;
-  items:           Array<{ name: string; quantity: number; price: number }>;
+  items:           Array<{ name: string; quantity: number; price: number; notes?: string | null }>;
   createdAt:       string;
   paymentMethod:   string | null;
   cashAmount:      number | null;

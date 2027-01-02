@@ -4,6 +4,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 import { OriginBadge } from '@/components/orders/OriginBadge'; // LOTE-ORIGEN
+import { NotaProducto } from '../../../components/orders/NotaProducto'; // CARTA-NOTA
 import { originOf } from '@/lib/orderOrigin';
 import { RefreshCw, Loader2 } from 'lucide-react';
 import { ElapsedTime } from './ElapsedTime';
@@ -52,18 +53,16 @@ const ITEM_ICON: Record<string, string> = {
 function OrderItemStatus({ item }: { item: any }) {
   const icon = ITEM_ICON[item.status] ?? '🕐';
   return (
-    <div className="flex items-center gap-2 py-1">
+    <div className="flex flex-wrap items-center gap-x-2 py-1">
       <span className="text-sm w-5 flex-shrink-0">{icon}</span>
       <span className="flex-1 text-sm text-gray-700 truncate">
         {item.quantity > 1 && (
           <span className="font-medium">{item.quantity}× </span>
         )}
-        {item.product?.name ?? item.name ?? 'Producto'}
+        {item.product?.name ?? item.products?.name ?? item.name ?? 'Producto'}
       </span>
       {item.notes && (
-        <span className="text-xs text-amber-600 truncate max-w-[100px]">
-          {item.notes}
-        </span>
+        <span className="w-full pl-7"><NotaProducto nota={item.notes} /></span>
       )}
     </div>
   );
@@ -175,6 +174,7 @@ export function MeseroActiveOrders({
           const isReady = order.status === 'READY';
           const billRequested = (order.notes ?? '').includes('CUENTA SOLICITADA');
           const MAX_VISIBLE = 4;
+          const visibles = items.filter((i: any, k: number) => k < MAX_VISIBLE || i.notes); // CARTA-NOTA: un producto con nota siempre se ve
 
           return (
             <button
@@ -232,12 +232,12 @@ export function MeseroActiveOrders({
 
                 {/* Items */}
                 <div className="divide-y divide-gray-50">
-                  {items.slice(0, MAX_VISIBLE).map((item: any) => (
+                  {visibles.map((item: any) => (
                     <OrderItemStatus key={item.id} item={item} />
                   ))}
-                  {items.length > MAX_VISIBLE && (
+                  {items.length > visibles.length && (
                     <p className="text-xs text-gray-400 pt-1 pl-7">
-                      +{items.length - MAX_VISIBLE} más…
+                      +{items.length - visibles.length} más…
                     </p>
                   )}
                 </div>

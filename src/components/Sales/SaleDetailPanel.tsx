@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { NotaProducto } from '../orders/NotaProducto'; // CARTA-NOTA
 import React from 'react';
 import { createPortal } from 'react-dom'; // HOTFIX 303
 import { useNavigate } from 'react-router-dom';
@@ -324,9 +325,7 @@ export function SaleDetailPanel({ sale, onRefresh }: SaleDetailPanelProps) {
                   
                   {/* NOTAS */}
                   {item.notes && (
-                    <p className="text-xs text-gray-500 mt-1 ml-6 italic">
-                      📝 {item.notes}
-                    </p>
+                    <div className="ml-6"><NotaProducto nota={item.notes} /></div>
                   )}
                 </div>
                 

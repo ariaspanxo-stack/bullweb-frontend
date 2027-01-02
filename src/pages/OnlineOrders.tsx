@@ -6,6 +6,7 @@
 // disponible a través de useQROrderAlerts.
 // ═══════════════════════════════════════════════════════════════════════
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { NotaProducto } from '../components/orders/NotaProducto'; // CARTA-NOTA
 import { RefreshCw, ChefHat, X, CheckCircle, ShoppingBag, Phone } from 'lucide-react';
 import api from '../services/api';
 import toast from 'react-hot-toast';
@@ -161,7 +162,7 @@ function OrderCard({ order, defaults, onAccept, onDone, onReject, processing }: 
         ) : (
           order.items.map((item, i) => (
             <div key={i} className="flex justify-between text-sm py-1 border-b last:border-0 border-gray-200">
-              <span className="text-gray-700">{item.quantity}× {item.name}</span>
+              <span className="text-gray-700 min-w-0 flex-1 mr-2">{item.quantity}× {item.name}<NotaProducto nota={item.notes} /></span>
               <span className="text-gray-500 font-medium">{fmtCLP(item.price * item.quantity)}</span>
             </div>
           ))

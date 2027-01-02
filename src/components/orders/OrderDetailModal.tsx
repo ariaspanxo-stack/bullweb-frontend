@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom';
+import { NotaProducto } from './NotaProducto'; // CARTA-NOTA
 import { useState } from 'react';
 import Modal from '@/components/ui/Modal';
 import { formatSaleNumber } from '@/utils/formatSaleNumber';
@@ -128,9 +129,7 @@ export default function OrderDetailModal({
                     </div>
                   )}
                   {item.notes && (
-                    <div className="text-sm text-gray-600 italic ml-6">
-                      Nota: {item.notes}
-                    </div>
+                    <div className="ml-6 mr-2"><NotaProducto nota={item.notes} /></div>
                   )}
                 </div>
                 <div className="font-medium text-gray-900">

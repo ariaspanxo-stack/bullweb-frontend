@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
 import { FotoCarta, type ImageVariants } from '../FotoCarta';
 import { titleCaseName } from '../../../lib/cartaUi';
+import { NotaDeLinea, firmaLinea, guardarNotasAbiertas } from './notas';
 
 export interface ProductoCarta {
   id: string; name: string; description: string | null; price: number; image: string | null; imageVariants?: ImageVariants;
@@ -87,8 +88,8 @@ export function Cantidad({ p, n, tema, puede, onAdd, onRemove }: { p: ProductoCa
 }
 
 /** "Mi pedido" en computador: 340 px, pegado bajo la barra. */
-export function MiPedido({ cart, qty, total, unitario, tema, onDelta, onVer, clase = '' }: {
-  cart: ItemCarta[]; qty: number; total: number; unitario: (i: ItemCarta) => number; tema: string; onDelta: (id: string, d: number) => void; onVer: () => void; clase?: string;
+export function MiPedido({ cart, qty, total, unitario, tema, onLinea, onNota, fono, onVer, clase = '' }: {
+  cart: ItemCarta[]; qty: number; total: number; unitario: (i: ItemCarta) => number; tema: string; onLinea: (k: number, d: number) => void; onNota: (k: number, texto: string) => void; fono: string | null; onVer: () => void; clase?: string;
 }) {
   return (
     <aside aria-label="Mi pedido" data-testid="carta-mi-pedido" className={`hidden lg:flex w-[340px] shrink-0 flex-col self-start sticky bg-white border border-stone-200 rounded-2xl overflow-hidden ${clase}`} style={{ top: 'calc(var(--barra, 64px) + 16px)', maxHeight: 'calc(100vh - var(--barra, 64px) - 32px)' }}>
@@ -106,27 +107,27 @@ export function MiPedido({ cart, qty, total, unitario, tema, onDelta, onVer, cla
         <>
           <ul className="flex-1 min-h-0 overflow-y-auto px-5 divide-y divide-stone-100">
             {cart.map((i, k) => (
-              <li key={`${i.product.id}-${k}`} className="pt-2.5 pb-1.5">
+              <li key={firmaLinea(i)} data-testid="carta-linea" className="pt-2.5 pb-1.5">
                 <div className="flex items-start justify-between gap-3">
                   <p className="text-sm font-semibold text-stone-900 leading-snug line-clamp-2">{titleCaseName(i.product.name)}</p>
                   <span className="text-sm font-bold text-stone-900 shrink-0">{clp(unitario(i) * i.quantity)}</span>
                 </div>
                 {(i.modifiers ?? []).map((m) => <p key={m.optionId} className="text-xs text-stone-600">· {m.name}{m.priceAdjustment !== 0 ? ` (+${clp(m.priceAdjustment)})` : ''}</p>)}
-                {i.notes && <p className="text-xs italic text-stone-600 truncate">{i.notes}</p>}
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-stone-600">{clp(unitario(i))} c/u</span>
                   <div className="flex items-center rounded-full border border-stone-200">
-                    <button type="button" onClick={() => onDelta(i.product.id, -1)} className="w-11 h-11 rounded-full flex items-center justify-center text-stone-600 hover:bg-stone-100" aria-label={`Quitar ${titleCaseName(i.product.name)} del pedido`}>{i.quantity === 1 ? <Trash2 className="w-4 h-4" /> : <Minus className="w-4 h-4" />}</button>
+                    <button type="button" onClick={() => onLinea(k, -1)} className="w-11 h-11 rounded-full flex items-center justify-center text-stone-600 hover:bg-stone-100" aria-label={`Quitar ${titleCaseName(i.product.name)} del pedido`}>{i.quantity === 1 ? <Trash2 className="w-4 h-4" /> : <Minus className="w-4 h-4" />}</button>
                     <span className="w-6 text-center text-sm font-bold text-stone-900">{i.quantity}</span>
-                    <button type="button" onClick={() => onDelta(i.product.id, 1)} className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-stone-100" style={{ color: tema }} aria-label={`Sumar ${titleCaseName(i.product.name)} al pedido`}><Plus className="w-4 h-4" /></button>
+                    <button type="button" onClick={() => onLinea(k, 1)} className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-stone-100" style={{ color: tema }} aria-label={`Sumar ${titleCaseName(i.product.name)} al pedido`}><Plus className="w-4 h-4" /></button>
                   </div>
                 </div>
+                <NotaDeLinea nota={i.notes} producto={titleCaseName(i.product.name)} unidades={i.quantity} tema={tema} fono={fono} onGuardar={(t) => onNota(k, t)} />
               </li>
             ))}
           </ul>
           <div className="px-5 pt-3 pb-4 border-t border-stone-200 shrink-0">
             <div className="flex items-baseline justify-between mb-2"><span className="font-semibold text-stone-700">Total</span><span className="text-xl font-extrabold text-stone-900">{clp(total)}</span></div>
-            <button type="button" onClick={onVer} className="w-full min-h-[48px] rounded-xl text-white font-bold text-base hover:brightness-110 transition" style={{ backgroundColor: tema }}>Ver mi pedido</button>
+            <button type="button" onClick={() => { guardarNotasAbiertas(); onVer(); }} className="w-full min-h-[48px] rounded-xl text-white font-bold text-base hover:brightness-110 transition" style={{ backgroundColor: tema }}>Ver mi pedido</button>
           </div>
         </>
       )}

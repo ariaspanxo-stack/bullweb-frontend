@@ -80,7 +80,10 @@ function comandas(orderId: string) {
 }
 function revisarComandas(orderId: string, minimo: number, esperadas = [N1, N2]) {
   const c = comandas(orderId); expect(c.length, 'comandas en cola').toBeGreaterThanOrEqual(minimo);
+  const numero = psql(`SELECT "orderNumber" FROM orders WHERE id = '${orderId}'`).trim(); expect(numero).toMatch(/-\d{3,}$/);
   for (const x of c) {
+    const filas = x.t.split('\n'); const g = filas.indexOf('\x1d\x21\x22');
+    expect(filas[g + 1]?.trim(), `comanda ${x.mm} mm: ultimos 3 digitos en grande`).toBe(numero.slice(-3)); expect(filas.slice(g + 2, g + 5).join('\n'), `comanda ${x.mm} mm: codigo completo debajo`).toContain(numero);
     const plano = x.t.replace(/\x1d\x21[\s\S]/g, '').replace(/\x1b[a-zA-Z@][\s\S]?/g, ''); const junto = plano.replace(/\s+/g, '');
     for (const n of esperadas) expect(junto, `comanda ${x.mm} mm lleva la nota completa`).toContain('*NOTA:' + enPapel(n));
     expect(Math.max(...plano.split('\n').map((l: string) => l.length)), `comanda ${x.mm} mm dentro del papel`).toBeLessThanOrEqual(x.w);

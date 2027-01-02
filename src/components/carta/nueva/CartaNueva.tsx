@@ -184,7 +184,7 @@ function Portada(p: PropsCartaNueva) {
             <Logo p={p} clase="w-16 h-16 md:w-24 md:h-24 rounded-full" borde="border-[3px] border-white" />
             <div className="min-w-0 flex-1 md:max-w-[880px]">
               <h1 className="text-2xl md:text-4xl font-extrabold tracking-tight leading-tight line-clamp-2">{p.nombre}{p.mesa && <span className="ml-2 align-middle text-sm font-bold px-2.5 py-1 rounded-full bg-white text-stone-900">Mesa {p.mesa}</span>}</h1>
-              {a?.tagline && <p className="text-sm md:text-base truncate">{a.tagline}</p>}
+              {a?.tagline && <p data-testid="carta-frase" className="text-sm leading-snug md:text-base line-clamp-2 md:line-clamp-1">{a.tagline}</p>}
               <div className="hidden md:flex flex-wrap items-center gap-x-5 mt-1"><BotonHorario p={p} ver={ver} onVer={() => setVer((v) => !v)} claro />{dir && <span className="inline-flex items-center gap-1.5 text-sm font-medium [text-shadow:0_1px_2px_rgba(0,0,0,0.7)]"><MapPin className="w-4 h-4 shrink-0" />{dir}</span>}{a?.phone && <WhatsApp fono={a.phone} />}</div>
             </div>
           </div>

@@ -26,9 +26,24 @@ export function marcaDe(nombre: string): string {
 /** Una foto que no cargó: fondo suave del color del local, sin texto. */
 export const SinFoto = ({ tema }: { tema: string }) => <div className="w-full h-full" style={{ backgroundColor: `${tema}14` }} aria-hidden="true" />;
 
-/** Foto de cada categoría: la de un producto suyo (primero los más pedidos), sin repetir la de otra categoría si tiene alternativa. */
-export function fotosDeCategorias(cats: CategoriaCarta[], topIds: string[]): Map<string, { image: string; variants?: ImageVariants }> {
-  const usadas = new Set<string>(); const r = new Map<string, { image: string; variants?: ImageVariants }>();
+type FotoMini = { image: string; variants?: ImageVariants };
+/** Foto de cada pestaña. "Los más pedidos" toma la de uno de sus productos que ninguna categoría necesite; si no hay, queda solo el nombre. Misma regla en carta-html-nueva.ts. */
+export function fotosDePestanas(cats: CategoriaCarta[], top: ProductoCarta[]): { top?: FotoMini; cats: Map<string, FotoMini> } {
+  const ids = top.map((x) => x.id);
+  for (const x of top.filter((t) => !!t.image).length >= 3 ? top : []) {
+    if (!x.image) continue;
+    const r = fotosDeCategorias(cats, ids, x.image);
+    if (![...r.values()].some((f) => f.image === x.image)) return { top: { image: x.image, variants: x.imageVariants }, cats: r };
+  }
+  return { cats: fotosDeCategorias(cats, ids) };
+}
+
+/** "Los más pedidos" en tarjetas grandes: filas completas en computador. De a 3 por fila; si sobran, las últimas van de a 2, más anchas. En lg (2 por fila) la última impar ocupa toda la fila. */
+export const lugarTop = (k: number, n: number) => { const r = n % 3, ancha = k >= n - (r === 0 ? 0 : r === 1 ? 4 : 2), sola = n % 2 === 1 && k === n - 1; return { ancha, sola, clase: `${ancha ? 'xl:col-span-3' : 'xl:col-span-2'}${sola ? ' lg:col-span-2' : ''}`, foto: `aspect-[4/3]${sola ? ' lg:aspect-[2/1]' : ''}${ancha ? ' xl:aspect-[2/1]' : sola ? ' xl:aspect-[4/3]' : ''}` }; };
+
+/** Foto de cada categoría: la de un producto suyo (primero los más pedidos), sin repetir la de otra categoría ni la reservada si tiene alternativa. */
+function fotosDeCategorias(cats: CategoriaCarta[], topIds: string[], reservada?: string): Map<string, FotoMini> {
+  const usadas = new Set<string>(reservada ? [reservada] : []); const r = new Map<string, { image: string; variants?: ImageVariants }>();
   const rank = (p: ProductoCarta) => { const i = topIds.indexOf(p.id); return i < 0 ? 999 : i; };
   for (const c of cats) {
     const con = c.products.filter((p) => !!p.image && p.available !== false).sort((a, b) => rank(a) - rank(b));
@@ -87,12 +102,12 @@ export function Cantidad({ p, n, tema, puede, onAdd, onRemove }: { p: ProductoCa
   );
 }
 
-/** "Mi pedido" en computador: 340 px, pegado bajo la barra. */
+/** "Mi pedido" en computador: 340 px, pegado bajo la barra. Crece hasta el borde de la pantalla y recién ahí la lista se desplaza: el total y el botón quedan siempre a la vista. */
 export function MiPedido({ cart, qty, total, unitario, tema, onLinea, onNota, fono, onVer, clase = '' }: {
   cart: ItemCarta[]; qty: number; total: number; unitario: (i: ItemCarta) => number; tema: string; onLinea: (k: number, d: number) => void; onNota: (k: number, texto: string) => void; fono: string | null; onVer: () => void; clase?: string;
 }) {
   return (
-    <aside aria-label="Mi pedido" data-testid="carta-mi-pedido" className={`hidden lg:flex w-[340px] shrink-0 flex-col self-start sticky bg-white border border-stone-200 rounded-2xl overflow-hidden ${clase}`} style={{ top: 'calc(var(--barra, 64px) + 16px)', maxHeight: 'calc(100vh - var(--barra, 64px) - 32px)' }}>
+    <aside aria-label="Mi pedido" data-testid="carta-mi-pedido" className={`hidden lg:flex w-[340px] shrink-0 flex-col self-start sticky bg-white border border-stone-200 rounded-2xl overflow-hidden ${clase}`} style={{ top: 'calc(var(--barra, 64px) + 16px)', maxHeight: 'max(300px, calc(100vh - max(var(--pedido-top, 0px), var(--barra, 64px) + 16px) - 16px))' }}>
       <div className="px-5 h-14 shrink-0 flex items-center justify-between border-b border-stone-200">
         <p className="font-extrabold text-lg text-stone-900">Mi pedido</p>
         {qty > 0 && <span className="min-w-[28px] h-7 px-2 rounded-full text-sm font-bold text-white flex items-center justify-center" style={{ backgroundColor: tema }}>{qty}</span>}
@@ -127,7 +142,7 @@ export function MiPedido({ cart, qty, total, unitario, tema, onLinea, onNota, fo
           </ul>
           <div className="px-5 pt-3 pb-4 border-t border-stone-200 shrink-0">
             <div className="flex items-baseline justify-between mb-2"><span className="font-semibold text-stone-700">Total</span><span className="text-xl font-extrabold text-stone-900">{clp(total)}</span></div>
-            <button type="button" onClick={() => { guardarNotasAbiertas(); onVer(); }} className="w-full min-h-[48px] rounded-xl text-white font-bold text-base hover:brightness-110 transition" style={{ backgroundColor: tema }}>Ver mi pedido</button>
+            <button type="button" onClick={() => { guardarNotasAbiertas(); onVer(); }} className="w-full min-h-[48px] rounded-xl text-white font-bold text-base hover:brightness-110 transition" style={{ backgroundColor: tema }}>Continuar pedido</button>
           </div>
         </>
       )}
@@ -148,7 +163,7 @@ export function useEsPc(): boolean {
 
 /**
  * Categoría donde está la persona: la última cuya cabecera pasó bajo la barra. Al tocar una, la marca queda fija hasta que termina el desplazamiento.
- * `barra` es la zona pegada arriba: su alto va a la variable --barra de `raiz` (la usan "Mi pedido" y la lista lateral).
+ * `barra` es la zona pegada arriba: su alto va a la variable --barra de `raiz` (la usan "Mi pedido" y la lista lateral); --pedido-top es donde parte "Mi pedido".
  */
 export function useCategoriaVisible(ids: string[], barra: RefObject<HTMLElement | null>, raiz: RefObject<HTMLElement | null>) {
   const clave = ids.join('|');
@@ -160,6 +175,8 @@ export function useCategoriaVisible(ids: string[], barra: RefObject<HTMLElement 
       raf = 0;
       const alto = barra.current?.offsetHeight ?? 0;
       raiz.current?.style.setProperty('--barra', `${alto}px`);
+      const cuerpo = raiz.current?.querySelector('[data-cuerpo]'); // donde parte "Mi pedido" antes de pegarse a la barra (mt-6 = 24 px)
+      if (cuerpo) raiz.current!.style.setProperty('--pedido-top', `${Math.max(0, Math.round(cuerpo.getBoundingClientRect().top) + 24)}px`);
       if (performance.now() < fijaHasta.current || !lista.length) return;
       let id = lista[0];
       for (const x of lista) { const e = document.getElementById(idSeccion(x)); if (e && e.getBoundingClientRect().top <= alto + 40) id = x; }

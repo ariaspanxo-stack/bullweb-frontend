@@ -94,7 +94,7 @@ for (const [w, h] of [[390, 844], [1536, 730]] as const) {
     await v.getByRole('button', { name: 'Opcion 1.12', exact: false }).click(); await v.getByRole('button', { name: 'Opcion 2.12', exact: false }).click();
     await revisar(p, `${w} largo abajo`); await shot(p, F, `${w}_largo`);
     await agregar.click(); await expect(v).toHaveCount(0);
-    await expect(p.getByRole('button', { name: /Ver (mi )?pedido/ }).first(), 'quedo en el pedido').toBeEnabled();
+    await expect(p.getByRole('button', { name: /(Ver (mi )?|Continuar )pedido/ }).first(), 'quedo en el pedido').toBeEnabled();
     expect(errores).toEqual([]);
     await ctx.close();
   });

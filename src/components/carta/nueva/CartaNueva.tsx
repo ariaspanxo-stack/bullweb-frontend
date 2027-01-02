@@ -5,7 +5,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'reac
 import { ChevronDown, Clock, Facebook, Globe, Instagram, Mail, MapPin, MessageCircle, Phone, Search, X } from 'lucide-react';
 import { FotoCarta, type ImageVariants } from '../FotoCarta';
 import { direccionConCiudad, titleCaseName } from '../../../lib/cartaUi';
-import { Cantidad, ListaCategorias, MiPedido, Miniatura, Precio, SinFoto, TOP_ID, fotosDeCategorias, idSeccion, marcaDe, useCategoriaVisible, useEsPc, type CategoriaCarta, type ItemCarta, type ProductoCarta } from './piezas';
+import { Cantidad, ListaCategorias, MiPedido, Miniatura, Precio, SinFoto, TOP_ID, fotosDePestanas, idSeccion, lugarTop, marcaDe, useCategoriaVisible, useEsPc, type CategoriaCarta, type ItemCarta, type ProductoCarta } from './piezas';
 import { ESTILO_AVISO, ESTILO_CLARO } from './estilo';
 
 export type Diseno = 'B';
@@ -22,7 +22,7 @@ export interface PropsCartaNueva {
 }
 
 const ANCHO = 'mx-auto w-full max-w-[1320px]';
-const SIZES_TOP = '(min-width: 1024px) 220px, (min-width: 640px) 30vw, 44vw', SIZES_LISTA = '(min-width: 768px) 128px, 104px';
+const SIZES_TOP = '(min-width: 1024px) 220px, (min-width: 640px) 30vw, 44vw', SIZES_TOP_ANCHA = '(min-width: 1024px) 350px, (min-width: 640px) 30vw, 44vw', SIZES_LISTA = '(min-width: 768px) 128px, 104px';
 // oscurece la foto de la portada solo donde va el texto (blanco sobre foto blanca: contraste 4,5 o más)
 const VELO_CEL = 'linear-gradient(100deg, rgba(0,0,0,0.64) 0%, rgba(0,0,0,0.56) 75%, rgba(0,0,0,0.3) 100%)';
 const VELO_PC = 'linear-gradient(90deg, rgba(0,0,0,0.66) 0, rgba(0,0,0,0.56) calc(max(0px, 50vw - 660px) + 780px), rgba(0,0,0,0.04) calc(max(0px, 50vw - 660px) + 1120px))';
@@ -43,11 +43,11 @@ export function CartaNueva(p: PropsCartaNueva) {
   const secciones = useMemo(() => [...(p.verTop ? [TOP_ID] : []), ...p.categorias.map((c) => c.id)], [p.verTop, p.categorias]);
   const { activa, ir } = useCategoriaVisible(secciones, barra, raiz);
   const pc = useEsPc();
-  const fotos = useMemo(() => fotosDeCategorias(p.todas, p.top.map((x) => x.id)), [p.todas, p.top]);
-  const topConFotos = p.top.length > 0 && p.top.every((x) => !!x.image); // si falta una foto, los más pedidos van en la lista
+  const fotos = useMemo(() => fotosDePestanas(p.todas, p.top), [p.todas, p.top]);
+  const topFotos = p.top.filter((x) => !!x.image), topConFotos = topFotos.length >= 3; // con menos de 3 fotos, los más pedidos van en la lista y su pestaña queda solo con el nombre
   const pestanas = [
-    ...(p.top.length ? [{ id: TOP_ID, nombre: 'Los más pedidos', n: p.top.length, foto: p.top.find((x) => x.image) ? { image: p.top.find((x) => x.image)!.image!, variants: p.top.find((x) => x.image)!.imageVariants } : undefined }] : []),
-    ...p.todas.map((c) => ({ id: c.id, nombre: titleCaseName(c.name), n: c.products.length, foto: fotos.get(c.id) })),
+    ...(p.top.length ? [{ id: TOP_ID, nombre: 'Los más pedidos', n: p.top.length, foto: fotos.top }] : []),
+    ...p.todas.map((c) => ({ id: c.id, nombre: titleCaseName(c.name), n: c.products.length, foto: fotos.cats.get(c.id) })),
   ];
 
   const buscador = (clase: string) => (
@@ -69,22 +69,26 @@ export function CartaNueva(p: PropsCartaNueva) {
     </div>
   );
 
-  const tarjeta = (x: ProductoCarta, deTop: boolean) => {
+  const tarjeta = (x: ProductoCarta, deTop: boolean, grande?: ReturnType<typeof lugarTop>) => {
     const props = { p: x, n: p.cantidades[x.id] ?? 0, tema: p.tema, puede: p.puede, etiquetas: p.etiquetas, prioritaria: p.prioritarias.has(x.id) && (deTop || !p.verTop), onAdd: () => p.onAdd(x), onRemove: () => p.onQuitar(x.id), onAbrir: () => p.onAbrir(x) };
-    return deTop && topConFotos ? <TarjetaFoto {...props} /> : <Fila {...props} />;
+    return grande ? <TarjetaFoto {...props} lugar={grande} /> : <Fila {...props} />;
   };
   const seccion = (id: string, titulo: string, prods: ProductoCarta[]) => {
     const deTop = id === TOP_ID, vitrina = deTop && topConFotos;
-    const grilla = vitrina ? 'flex lg:grid lg:grid-cols-2 xl:grid-cols-3 gap-3 overflow-x-auto lg:overflow-visible scrollbar-hide -mx-4 px-4 lg:mx-0 lg:px-0 pb-1' : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 md:gap-3 -mx-4 md:mx-0';
+    const enLista = vitrina ? prods.filter((x) => !x.image) : prods; // los sin foto, al final y compactos
+    const grilla = 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 md:gap-3 -mx-4 md:mx-0';
     return (
       <section key={id} id={idSeccion(id)} data-seccion={id} className="pt-6">
         <div className="mb-3 flex items-baseline justify-between gap-3">
           <h2 className="text-xl font-extrabold tracking-tight text-stone-900">{titulo}</h2>
           {!deTop && <span className="text-xs text-stone-600 shrink-0">{prods.length} {prods.length === 1 ? 'producto' : 'productos'}</span>}
         </div>
-        <div className={grilla} style={vitrina ? { scrollbarWidth: 'none' } : undefined}>
-          {prods.map((x) => <div key={x.id} className={vitrina ? 'w-[44vw] sm:w-[30vw] lg:w-auto shrink-0' : 'min-w-0'}>{tarjeta(x, deTop)}</div>)}
-        </div>
+        {vitrina && <div className="flex lg:grid lg:grid-cols-2 xl:grid-cols-6 gap-3 overflow-x-auto lg:overflow-visible scrollbar-hide -mx-4 px-4 lg:mx-0 lg:px-0 pb-1" style={{ scrollbarWidth: 'none' }}>
+          {topFotos.map((x, k) => { const l = lugarTop(k, topFotos.length); return <div key={x.id} className={`w-[44vw] sm:w-[30vw] lg:w-auto shrink-0 ${l.clase}`}>{tarjeta(x, true, l)}</div>; })}
+        </div>}
+        {enLista.length > 0 && <div className={`${grilla}${vitrina ? ' mt-3' : ''}`}>
+          {enLista.map((x, k) => <div key={x.id} className={`min-w-0${deTop && enLista.length % 2 === 1 && k === enLista.length - 1 ? ' md:col-span-2 lg:col-span-1 xl:col-span-2' : ''}`}>{tarjeta(x, deTop)}</div>)}
+        </div>}
       </section>
     );
   };
@@ -113,7 +117,7 @@ export function CartaNueva(p: PropsCartaNueva) {
           })}
         </ListaCategorias>}
       </div>
-      <div className={`${ANCHO} px-4 lg:px-6 flex gap-6 pb-10`}>
+      <div data-cuerpo className={`${ANCHO} px-4 lg:px-6 flex gap-6 pb-10`}>
         {pc && <nav aria-label="Categorías" className="hidden lg:flex flex-col w-[216px] shrink-0 self-start sticky mt-6" style={{ top: 'calc(var(--barra, 0px) + 16px)', maxHeight: 'calc(100vh - var(--barra, 0px) - 32px)' }}>
           {buscador('mb-3 [&_input]:bg-white [&_input]:border-stone-200')}
           <ListaCategorias activa={activa} clase="flex-1 min-h-0 overflow-y-auto scrollbar-hide flex flex-col gap-1">
@@ -138,9 +142,13 @@ function Logo({ p, clase, borde }: { p: PropsCartaNueva; clase: string; borde: s
     ? <FotoCarta src={a.logo} variants={a.logoVariants} sizes="88px" alt={p.nombre} width={88} height={88} prioritaria className={`${clase} ${borde} object-contain bg-white shrink-0`} onFail={() => setFalla(true)} />
     : <div className={`${clase} ${borde} shrink-0 flex items-center justify-center font-extrabold text-2xl`} style={{ backgroundColor: '#fff', color: p.tema }} aria-hidden="true">{marcaDe(p.nombre)}</div>;
 }
-function Banner({ p, clase }: { p: PropsCartaNueva; clase: string }) {
+/** Foto de la portada. En computador va a la derecha, a 560 px como máximo: se ve casi entera y sin estirarla. Detrás, la misma foto desenfocada llena el ancho. */
+function Banner({ p }: { p: PropsCartaNueva }) {
   const [falla, setFalla] = useState(false); const b = p.ajustes?.bannerUrl?.trim();
-  return b && !falla ? <FotoCarta src={b} variants={p.ajustes?.bannerVariants} sizes="100vw" alt="" width={1080} height={608} prioritaria className={clase} onFail={() => setFalla(true)} /> : null;
+  return b && !falla ? <>
+    <FotoCarta src={b} variants={p.ajustes?.bannerVariants} sizes="160px" alt="" width={320} height={180} className="hidden md:block absolute -inset-6 w-[calc(100%+48px)] max-w-none h-[calc(100%+48px)] object-cover blur-xl" onFail={() => setFalla(true)} />
+    <FotoCarta src={b} variants={p.ajustes?.bannerVariants} sizes="(min-width: 768px) 560px, 100vw" alt="" width={1080} height={608} prioritaria className="absolute inset-y-0 right-0 w-full h-full object-cover md:w-[46%] md:max-w-[560px] md:[mask-image:linear-gradient(90deg,transparent,#000_34%)]" onFail={() => setFalla(true)} />
+  </> : null;
 }
 const Fondo = ({ tema }: { tema: string }) => <div className="absolute inset-0" aria-hidden="true" style={{ background: `repeating-radial-gradient(circle at 88% 130%, ${tema} 0 34px, ${tema}e6 34px 68px)` }} />;
 const Estado = ({ abierto, claro }: { abierto: boolean | null; claro?: boolean }) => abierto === null ? null : (
@@ -177,7 +185,7 @@ function Portada(p: PropsCartaNueva) {
   return (
     <header>
       <div data-testid="carta-portada" className="relative overflow-hidden text-white" style={{ backgroundColor: p.tema }}>
-        <Fondo tema={p.tema} /><Banner p={p} clase="absolute inset-0 w-full h-full object-cover" />
+        <Fondo tema={p.tema} /><Banner p={p} />
         {hayFoto && <><div className="absolute inset-0 md:hidden" aria-hidden="true" style={{ background: VELO_CEL }} /><div className="absolute inset-0 hidden md:block" aria-hidden="true" style={{ background: VELO_PC }} /></>}
         <div className={`${ANCHO} relative px-4 lg:px-6 py-4 md:py-6`}>
           <div className="flex items-center gap-3 md:gap-5">
@@ -213,16 +221,16 @@ function Foto({ x, sizes, w, h }: { x: PropsTarjeta; sizes: string; w: number; h
 const Nombre = ({ x }: { x: PropsTarjeta }) => x.p.available === false ? <span className="line-clamp-2">{titleCaseName(x.p.name)}</span> : <button type="button" onClick={(e) => { e.stopPropagation(); x.onAbrir(); }} className="block w-full text-left"><span className="line-clamp-2">{titleCaseName(x.p.name)}</span></button>;
 
 /** Foto grande arriba: solo en "Los más pedidos". */
-function TarjetaFoto(x: PropsTarjeta) {
+function TarjetaFoto(x: PropsTarjeta & { lugar: ReturnType<typeof lugarTop> }) {
   const { p } = x; const hay = p.available !== false;
   const abrir = hay ? x.onAbrir : undefined; const boton = <Cantidad p={p} n={x.n} tema={x.tema} puede={x.puede} onAdd={x.onAdd} onRemove={x.onRemove} />;
   const base = `h-full bg-white border border-stone-200 rounded-2xl overflow-hidden ${hay ? 'cursor-pointer hover:shadow-[0_6px_20px_rgba(0,0,0,0.10)] transition-shadow' : ''}`;
   return (
     <article onClick={abrir} className={`${base} flex flex-col`}>
-      <div className="relative aspect-[4/3] bg-stone-100 shrink-0"><div className="absolute inset-0"><Foto x={x} sizes={SIZES_TOP} w={640} h={480} /></div><div className="absolute right-2 bottom-2">{boton}</div></div>
+      <div className={`relative ${x.lugar.foto} bg-stone-100 shrink-0`}><div className="absolute inset-0"><Foto x={x} sizes={x.lugar.ancha || x.lugar.sola ? SIZES_TOP_ANCHA : SIZES_TOP} w={640} h={480} /></div><div className="absolute right-2 bottom-2">{boton}</div></div>
       <div className="p-3 flex-1 flex flex-col">
         <h3 className="font-bold text-[15px] leading-snug"><Nombre x={x} /></h3>
-        {p.description && <p className="text-[13px] text-stone-600 leading-snug mt-0.5 line-clamp-2">{p.description}</p>}
+        {p.description && <p className="text-[13px] text-stone-600 leading-snug mt-0.5 line-clamp-2 lg:line-clamp-3">{p.description}</p>}
         <Tags p={p} etiquetas={x.etiquetas} /><div><Agotado p={p} /></div>
         <div className="mt-auto pt-2"><Precio p={p} clase="text-[17px]" /></div>
       </div>
@@ -230,21 +238,21 @@ function TarjetaFoto(x: PropsTarjeta) {
   );
 }
 
-/** Lista: texto y, si el producto tiene foto, la foto al lado (128 px en computador, 104 px en celular). Sin foto, el texto usa todo el ancho. */
+/** Lista: texto y, si el producto tiene foto, la foto al lado (128 px en computador, 104 px en celular). Sin foto, tarjeta compacta. */
 function Fila(x: PropsTarjeta) {
   const { p } = x; const hay = p.available !== false;
   const boton = <Cantidad p={p} n={x.n} tema={x.tema} puede={x.puede} onAdd={x.onAdd} onRemove={x.onRemove} />;
   return (
-    <article onClick={hay ? x.onAbrir : undefined} className={`h-full flex gap-3 px-4 py-3.5 md:p-3 bg-white border-b border-stone-200 md:border md:rounded-2xl min-h-[84px] ${hay ? 'cursor-pointer md:hover:border-stone-400 transition-colors' : ''}`}>
-      <div className="flex-1 min-w-0 flex flex-col md:pl-1">
+    <article onClick={hay ? x.onAbrir : undefined} className={`h-full flex gap-3 px-4 ${p.image ? 'py-3.5 md:p-3' : 'py-2 md:px-3'} bg-white border-b border-stone-200 md:border md:rounded-2xl ${hay ? 'cursor-pointer md:hover:border-stone-400 transition-colors' : ''}`}>
+      <div className={`flex-1 min-w-0 flex flex-col md:pl-1 ${p.image ? '' : 'justify-center'}`}>
         <h3 className="font-bold text-base md:text-[15px] leading-snug"><Nombre x={x} /></h3>
-        {p.description && <p className="text-[13px] text-stone-600 leading-snug mt-0.5 line-clamp-2">{p.description}</p>}
+        {p.description && <p className="text-[13px] text-stone-600 leading-snug mt-0.5 line-clamp-2 lg:line-clamp-3">{p.description}</p>}
         <Tags p={p} etiquetas={x.etiquetas} /><div><Agotado p={p} /></div>
-        <div className="mt-auto pt-1.5"><Precio p={p} clase="text-[17px]" /></div>
+        <div className={p.image ? 'mt-auto pt-1.5' : 'pt-0.5'}><Precio p={p} clase="text-[17px]" /></div>
       </div>
       {p.image
         ? <div className="relative w-[104px] h-[104px] md:w-32 md:h-32 shrink-0 self-center"><div className="w-full h-full rounded-xl overflow-hidden bg-stone-100"><Foto x={x} sizes={SIZES_LISTA} w={256} h={256} /></div><div className="absolute right-0 -bottom-1.5">{boton}</div></div>
-        : <div className="self-end">{boton}</div>}
+        : <div className="self-center">{boton}</div>}
     </article>
   );
 }
